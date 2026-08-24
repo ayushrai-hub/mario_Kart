@@ -256,9 +256,11 @@ func _ray_grounded() -> bool:
 func _drive_physics(delta: float) -> void:
 	var inp := apply_assists()
 	var fwd := -global_transform.basis.z
-	var flat_fwd := MathX.flatten_dir(fwd).normalized()
-	if flat_fwd.length_squared() < 0.01:
+	var flat_fwd := MathX.flatten_dir(fwd)
+	if flat_fwd.length_squared() < 0.0001:
 		flat_fwd = Vector3.FORWARD
+	else:
+		flat_fwd = flat_fwd.normalized()
 	var planar := MathX.flatten_dir(velocity)
 	var speed := planar.length()
 	var surface := SurfaceDB.get_surface(current_surface) if current_surface != "" else SurfaceDB.get_surface("road")
@@ -418,7 +420,8 @@ func _air_physics(delta: float, stunned: bool = false) -> void:
 	var steer_in := 0.0 if stunned else float(inp.get("steer", 0.0))
 	rotate_y(-steer_in * 0.9 * delta)
 	var planar := MathX.flatten_dir(velocity)
-	var flat_fwd := MathX.flatten_dir(-global_transform.basis.z).normalized()
+	var flat_fwd_raw := MathX.flatten_dir(-global_transform.basis.z)
+	var flat_fwd := flat_fwd_raw.normalized() if flat_fwd_raw.length_squared() > 0.0001 else Vector3.FORWARD
 	if not stunned:
 		planar += flat_fwd * 5.5 * float(inp.get("throttle", 0.0)) * delta
 	planar = planar.move_toward(planar * (1.0 - 0.10 * delta), 0.0)
@@ -458,8 +461,9 @@ func _on_land() -> void:
 	EventBus.play_sfx("land")
 	if pending_trick_landing:
 		pending_trick_landing = false
-		var flat_speed := MathX.flatten_dir(velocity).length()
-		velocity = MathX.flatten_dir(velocity).normalized() * (flat_speed + 3.5)
+		var flat_vel := MathX.flatten_dir(velocity)
+		var flat_speed := flat_vel.length()
+		velocity = (flat_vel.normalized() if flat_speed > 0.01 else -global_transform.basis.z) * (flat_speed + 3.5)
 		apply_boost(0)
 		landed.emit(true)
 	else:
@@ -561,12 +565,17 @@ func _update_orientation(delta: float) -> void:
 	var flat := MathX.flatten_dir(fwd)
 	if not fwd.is_finite() or flat.length_squared() < 0.0004:
 		flat = Vector3.FORWARD
+	else:
+		flat = flat.normalized()
 	var right := target_normal.cross(flat)
 	while right.length_squared() < 0.01:
 		target_normal = (target_normal + Vector3.RIGHT * 0.05).normalized()
 		right = target_normal.cross(flat)
 	right = right.normalized()
-	var real_fwd := right.cross(target_normal).normalized()
+	var real_fwd := right.cross(target_normal)
+	if real_fwd.length_squared() < 0.0001:
+		return
+	real_fwd = real_fwd.normalized()
 	var tgt_q := Basis(right, target_normal, real_fwd).get_rotation_quaternion()
 	var t := clampf(delta * 9.0, 0.0, 1.0)
 	var blended := Basis(cur_q.slerp(tgt_q, t).normalized()).orthonormalized()
