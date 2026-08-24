@@ -23,6 +23,7 @@ static func create(p_kart: KartController) -> KartVisual:
 func _ready() -> void:
 	body_root = Node3D.new()
 	add_child(body_root)
+	body_root.scale = Vector3.ONE * 1.18
 	var racer: Dictionary = ContentRegistry.get_racer(kart.racer_id)
 	var chassis: Dictionary = ContentRegistry.get_chassis(kart.chassis_id)
 	var paint_main := Color(str(kart.loadout.get("paint_main", "#3d8bff")))
@@ -96,15 +97,14 @@ func _build_wheels(color: Color) -> void:
 		add_child(pivot)
 		var spin := Node3D.new()
 		pivot.add_child(spin)
-		var w := _cyl(spin, 0.28 if i < 2 else 0.31, 0.22, Vector3.ZERO, tyre_mat, true)
-		w.rotation_degrees = Vector3(0, 0, 0)
-		_cyl(spin, 0.12, 0.24, Vector3.ZERO, rim_mat, true)
+		_cyl(spin, 0.28 if i < 2 else 0.31, 0.22, Vector3.ZERO, tyre_mat, false)
+		_cyl(spin, 0.12, 0.24, Vector3.ZERO, rim_mat, false)
 		wheels.append(pivot)
 
 func _build_driver(racer: Dictionary) -> void:
 	driver = Node3D.new()
 	driver.name = "Driver"
-	add_child(driver)
+	body_root.add_child(driver)
 	var body_color := Color(str(racer.get("palette_base", "#59d6ff")))
 	var torso := CapsuleMesh.new()
 	torso.radius = 0.22
@@ -122,6 +122,45 @@ func _build_driver(racer: Dictionary) -> void:
 	head_mi.material_override = _mat(body_color.lightened(0.15), 0.55)
 	head_mi.position = Vector3(0, 1.38, -0.33)
 	driver.add_child(head_mi)
+	var skin := body_color.lightened(0.3)
+	for side in [-1.0, 1.0]:
+		var arm := CapsuleMesh.new()
+		arm.radius = 0.07
+		arm.height = 0.62
+		var arm_mi := MeshInstance3D.new()
+		arm_mi.mesh = arm
+		arm_mi.material_override = _mat(body_color.darkened(0.15), 0.7)
+		arm_mi.position = Vector3(side * 0.26, 1.08, -0.12)
+		arm_mi.rotation_degrees = Vector3(-52.0, 0.0, side * 8.0)
+		driver.add_child(arm_mi)
+		var hand := SphereMesh.new()
+		hand.radius = 0.075
+		hand.height = 0.15
+		var hand_mi := MeshInstance3D.new()
+		hand_mi.mesh = hand
+		hand_mi.material_override = _mat(skin, 0.6)
+		hand_mi.position = Vector3(side * 0.17, 1.02, 0.14)
+		driver.add_child(hand_mi)
+	for side in [-1.0, 1.0]:
+		var leg := CapsuleMesh.new()
+		leg.radius = 0.09
+		leg.height = 0.55
+		var leg_mi := MeshInstance3D.new()
+		leg_mi.mesh = leg
+		leg_mi.material_override = _mat(body_color.darkened(0.35), 0.75)
+		leg_mi.position = Vector3(side * 0.16, 0.62, 0.05)
+		leg_mi.rotation_degrees = Vector3(-78.0, 0.0, 0.0)
+		driver.add_child(leg_mi)
+	var wheel := CylinderMesh.new()
+	wheel.top_radius = 0.16
+	wheel.bottom_radius = 0.16
+	wheel.height = 0.05
+	var wheel_mi := MeshInstance3D.new()
+	wheel_mi.mesh = wheel
+	wheel_mi.material_override = _mat(Color("#20242c"), 0.4)
+	wheel_mi.position = Vector3(0, 1.06, 0.18)
+	wheel_mi.rotation_degrees = Vector3(0, 0, 90)
+	driver.add_child(wheel_mi)
 	var visor := BoxMesh.new()
 	visor.size = Vector3(0.24, 0.08, 0.06)
 	var visor_mi := MeshInstance3D.new()

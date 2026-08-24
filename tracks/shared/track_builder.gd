@@ -54,6 +54,9 @@ func build(p_def: TrackDef) -> Dictionary:
 	}
 	_build_road_mesh()
 	_build_edges_and_rails()
+	_build_start_markings()
+	_build_guidance()
+	_build_curbs()
 	for pad in def.boost_pads:
 		_build_boost_pad(float(pad["t"]))
 	for r in def.ramps:
@@ -223,6 +226,107 @@ func _build_item_gates() -> Array:
 		root.add_child(area)
 		gates.append(area)
 	return gates
+
+func _build_start_markings() -> void:
+	var right := frames[0].x
+	var up := frames[0].y
+	var fwd := frames[0].z
+	var checker := StandardMaterial3D.new()
+	checker.albedo_color = Color(0.92, 0.92, 0.95)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.08, 0.09, 0.11)
+	var cells := 10
+	var cw := widths[0] * 2.0 / float(cells)
+	for c in cells:
+		for r in 2:
+			var mi := MeshInstance3D.new()
+			var plane := PlaneMesh.new()
+			plane.size = Vector2(cw, 1.6)
+			mi.mesh = plane
+			mi.material_override = checker if (c + r) % 2 == 0 else dark
+			var off := -widths[0] + cw * (float(c) + 0.5)
+			mi.position = samples[0] + right * off + up * 0.06 - fwd * (0.8 + r * 1.6)
+			mi.transform.basis = Basis(frames[0])
+			mi.rotate_object_local(Vector3.RIGHT, -PI / 2.0)
+			root.add_child(mi)
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.5, 5.5, 0.5)
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.75, 0.75, 0.8)
+	pm.material = post_mat
+	for side in [-1.0, 1.0]:
+		var post := MeshInstance3D.new()
+		post.mesh = pm
+		post.position = samples[0] + right * side * (widths[0] + 0.8) + up * 2.75
+		root.add_child(post)
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(widths[0] * 2.0 + 1.6, 1.4, 0.4)
+	beam.mesh = bm
+	var banner := StandardMaterial3D.new()
+	banner.albedo_color = Color("#12182a")
+	banner.emission_enabled = true
+	banner.emission = Color("#ffb454")
+	banner.emission_energy_multiplier = 0.6
+	beam.material_override = banner
+	beam.position = samples[0] + up * 5.9
+	root.add_child(beam)
+
+func _build_guidance() -> void:
+	var arrow_mat := StandardMaterial3D.new()
+	arrow_mat.albedo_color = Color("#ffd166")
+	arrow_mat.emission_enabled = true
+	arrow_mat.emission = Color("#ffb454")
+	arrow_mat.emission_energy_multiplier = 0.8
+	var dash_mat := StandardMaterial3D.new()
+	dash_mat.albedo_color = Color(0.9, 0.9, 0.93)
+	var n := samples.size()
+	for i in range(0, n, 10):
+		var up := frames[i].y
+		if i % 30 == 0 and i < n / 4:
+			var mi := MeshInstance3D.new()
+			var prism := PrismMesh.new()
+			prism.size = Vector3(1.6, 0.06, 2.6)
+			mi.mesh = prism
+			mi.material_override = arrow_mat
+			mi.position = samples[i] + up * 0.07
+			mi.transform.basis = Basis(frames[i])
+			root.add_child(mi)
+		elif i % 30 == 15:
+			var dm := MeshInstance3D.new()
+			var plane := PlaneMesh.new()
+			plane.size = Vector2(0.35, 2.0)
+			dm.mesh = plane
+			dm.material_override = dash_mat
+			dm.position = samples[i] + up * 0.06
+			dm.transform.basis = Basis(frames[i])
+			dm.rotate_object_local(Vector3.RIGHT, -PI / 2.0)
+			root.add_child(dm)
+
+func _build_curbs() -> void:
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color(0.85, 0.25, 0.2)
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.9, 0.9, 0.92)
+	var n := samples.size()
+	for side in [-1.0, 1.0]:
+		for k in range(0, n, 4):
+			var i1 := MathX.wrap_index(k + 4, n)
+			var mat := red if (k / 4) % 2 == 0 else white
+			var a: Vector3 = samples[k] + frames[k].x * side * widths[k]
+			var b: Vector3 = samples[i1] + frames[i1].x * side * widths[i1]
+			var mid: Vector3 = (a + b) * 0.5 + frames[k].y * 0.04
+			var len_m: float = a.distance_to(b) + 0.4
+			var curb := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(1.0, 0.09, len_m)
+			curb.mesh = box
+			curb.material_override = mat
+			curb.position = mid
+			var dir: Vector3 = (b - a).normalized()
+			if dir.length_squared() > 0.001:
+				curb.transform.basis = Basis(Vector3.UP, atan2(-dir.x, -dir.z))
+			root.add_child(curb)
 
 func _build_boost_pad(t: float) -> void:
 	var idx := idx_from_t(t)
@@ -513,16 +617,20 @@ func _build_minimap() -> ImageTexture:
 		min_v = Vector2(minf(min_v.x, s.x), minf(min_v.y, s.z))
 		max_v = Vector2(maxf(max_v.x, s.x), maxf(max_v.y, s.z))
 	var span := maxf(max_v.x - min_v.x, max_v.y - min_v.y)
-	var margin := 12.0
+	var margin := 14.0
 	var scale_f := (float(size.x) - margin * 2.0) / maxf(span, 1.0)
+	root.set_meta("minimap_xform", {"min": min_v, "scale": scale_f, "margin": margin})
 	var prev_px := Vector2.ZERO
 	for i in samples.size():
 		var s := samples[i]
 		var px := Vector2((s.x - min_v.x) * scale_f + margin, (s.z - min_v.y) * scale_f + margin)
 		if i > 0:
-			img_line(img, prev_px, px, Color(0.85, 0.87, 0.92))
+			for w in [-1, 0, 1]:
+				for h in [-1, 0, 1]:
+					img_line(img, prev_px + Vector2(w, h), px + Vector2(w, h), Color(0.5, 0.53, 0.62))
+			img_line(img, prev_px, px, Color(0.93, 0.95, 1.0))
 		prev_px = px
-	img.fill_rect(Rect2i(Vector2i(prev_px) - Vector2i(2, 2), Vector2i(5, 5)), Color("#ffb454"))
+	img.fill_rect(Rect2i(Vector2i(prev_px) - Vector2i(3, 3), Vector2i(7, 7)), Color("#ffb454"))
 	minimap_tex = ImageTexture.create_from_image(img)
 	return minimap_tex
 

@@ -46,15 +46,39 @@ static func build(kart: KartController, rm: RaceManager, race: Node) -> CanvasLa
 	var active_item := _label_in(slot_box, "-", 22 * scale_f)
 	var reserve_item := _label_in(slot_box, "-", 15 * scale_f, Color("#9aa3ad"))
 
-	if not simplified:
+	if not simplified and bool(SettingsManager.get_value("hud", "minimap")):
+		var map_holder := PanelContainer.new()
+		var map_style := StyleBoxFlat.new()
+		map_style.bg_color = Color(0.04, 0.05, 0.09, 0.72)
+		map_style.corner_radius_top_left = 10
+		map_style.corner_radius_top_right = 10
+		map_style.corner_radius_bottom_left = 10
+		map_style.corner_radius_bottom_right = 10
+		map_holder.add_theme_stylebox_override("panel", map_style)
+		var map_size := 158.0 * scale_f
+		map_holder.anchor_left = 1.0
+		map_holder.anchor_right = 1.0
+		map_holder.anchor_top = 0.62
+		map_holder.anchor_bottom = 0.62
+		map_holder.offset_left = -(map_size + 16.0 + safe * 400.0)
+		map_holder.offset_right = -12.0
+		map_holder.offset_bottom = map_size + 12.0
+		root.add_child(map_holder)
 		var minimap := TextureRect.new()
-		minimap.custom_minimum_size = Vector2(150, 150) * scale_f
+		minimap.custom_minimum_size = Vector2(map_size, map_size)
 		minimap.texture = race.builder.minimap_tex if race.builder != null else null
 		minimap.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		minimap.stretch_mode = TextureRect.STRETCH_SCALE
-		minimap.modulate.a = 0.85
-		_anchor(minimap, Vector2(0.845 - safe, 0.62))
-		root.add_child(minimap)
+		minimap.modulate.a = 0.9
+		map_holder.add_child(minimap)
+		var player_dot := ColorRect.new()
+		player_dot.color = Color("#ffb454")
+		player_dot.custom_minimum_size = Vector2(8, 8)
+		player_dot.size = Vector2(8, 8)
+		player_dot.z_index = 2
+		map_holder.add_child(player_dot)
+		layer.set_meta("map_holder", map_holder)
+		layer.set_meta("player_dot", player_dot)
 
 	var elim_label := _label(root, "", 22 * scale_f, Color("#ff9f43"))
 	_anchor(elim_label, Vector2(0.5, 0.09))
@@ -63,6 +87,7 @@ static func build(kart: KartController, rm: RaceManager, race: Node) -> CanvasLa
 	layer.set_meta("labels", {"pos": pos_label, "lap": lap_label, "time": time_label, "best": best_label, "speed": speed_label, "drift": drift_label, "wrong": wrong_label, "active": active_item, "reserve": reserve_item, "elim": elim_label})
 	layer.set_meta("kart", kart)
 	layer.set_meta("rm", rm)
+	layer.set_meta("race_ref", race)
 	var ticker := HudTicker.new()
 	ticker.layer_ref = layer
 	layer.add_child(ticker)
@@ -103,6 +128,7 @@ class HudTicker:
 		var labels: Dictionary = layer_ref.get_meta("labels")
 		var kart: KartController = layer_ref.get_meta("kart")
 		var rm: RaceManager = layer_ref.get_meta("rm")
+		var race_ref: RaceScene = layer_ref.get_meta("race_ref") if layer_ref.has_meta("race_ref") else null
 		if not is_instance_valid(kart) or not is_instance_valid(rm):
 			return
 		var place: int = rm.position_of(kart)
@@ -130,6 +156,19 @@ class HudTicker:
 			-1: drift_text = ""
 		(labels["drift"] as Label).text = drift_text
 		(labels["wrong"] as Label).visible = kart.is_wrong_way
+		if layer_ref.has_meta("player_dot") and race_ref != null and is_instance_valid(race_ref.builder):
+			var dot: ColorRect = layer_ref.get_meta("player_dot")
+			var holder: PanelContainer = layer_ref.get_meta("map_holder")
+			if holder.visible and race_ref.builder.root.has_meta("minimap_xform"):
+				var xf: Dictionary = race_ref.builder.root.get_meta("minimap_xform")
+				var tex_size := (holder.size - Vector2(24, 24))
+				var mn: Vector2 = xf["min"]
+				var sc: float = xf["scale"]
+				var margin: float = xf["margin"]
+				var kpos: Vector3 = kart.global_position
+				dot.position = Vector2(
+					margin + (kpos.x - mn.x) * sc - 4.0,
+					margin + (kpos.z - mn.y) * sc - 4.0).clamp(Vector2.ZERO, tex_size)
 		var elim: Label = labels["elim"]
 		if rm.elimination_thresholds.size() > 0 and not kart.finish_locked:
 			elim.visible = true
