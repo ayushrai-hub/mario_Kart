@@ -1,13 +1,20 @@
 # CHANGELOG
 
-## 1.0.0 — initial release
-- Original arcade kart-racing game built from scratch on Godot 4.7.2.
-- 12 procedural tracks, 3 battle arenas, Drive Park hub, 8 racers, 12 chassis,
-  full parts/cosmetics catalog (24 decals/12 paints/8 horns/6 trails), 12 items.
-- Modes: Quick Race, Circuit Tours ×3, Time Attack with ghosts, Checkpoint Clash,
-  Core Rush, Crown Circuit, Pulse Tag, Licence Challenges ×8.
-- 4-player split screen; LAN/direct-IP multiplayer for 2–8 players + dedicated server CLI.
-- Accessibility suite (reduced motion, flash reduction, mono audio, assists, remapping).
-- Procedural audio: 30+ SFX and 8 music themes synthesised at runtime from original data.
-- Tooling: bootstrap/run/test/export shell scripts, track validator, deterministic
-  race simulations, unit/integration test suite (94 checks).
+## 0.6.0-beta — reliability & release-engineering pass
+- AI: pure-pursuit rewrite (frame-consistent alpha steering), surface-grip corner speeds,
+  predictive braking, self-righting, checkpoint-authoritative recovery (no stale-history
+  teleports), catcher floor under every track, per-quad up-facing road collision
+  (kills fall-through holes), watchdog below-road detection.
+- Full-physics AI matrix: 5/12 tracks × 6 AI complete both seeds; remaining 7 keep race
+  sane via recovery but lap credit not guaranteed (documented PARTIAL).
+- Fixed: tunnel look_at crash spam; driver arm pose; menu controller focus (first button
+  grabbed on every screen); minimap panel; start-line checker scale; gantry size.
+- Tooling: `--evidence` captures 13-screen evidence set; `--sim-ai` stress runner with
+  seeds/ai-count flags; validator road-hole ray audit; `--record` in-engine video/audio.
+- Verified: 94/94 unit+integration, validator 65+hole audit, 12/12 probe sims,
+  QA autoplay lifecycle (windowed + headless), 6-race soak (0 script errors),
+  ENet host/client join, windowed perf 54 FPS at 2.5× time-scale (vsync 60).
+- Git: `main` created at verified SHA, made default branch; backup tags pushed.
+
+## 0.5.0-playable — first playable
+See GAMEPLAY_AUDIT_AND_FIX_REPORT.md.

@@ -49,6 +49,18 @@ Legend: ✅ complete · 🟡 functional but tunable/shallow · 🔜 roadmap
   export presets for macOS/Windows/Linux(+Web stub)
 - 🟡 Physics-AI lap-time parity across difficulty profiles not yet benchmarked in CI
 
+## Session 2026-08-24b (reliability + release engineering)
+- AI P0: root-caused road collision holes (backface/winding) + recovery feedback loops
+  (stale history, checkpoint stacking, AIRBORNE tick freeze). Fixes: per-quad up-facing
+  winding, checkpoint-authoritative recovery, catcher floor, grip-aware corner speeds,
+  predictive braking, self-righting. Matrix: 5/12 tracks full-physics 6-AI PASS both
+  seeds; 7/12 PARTIAL (recovery-safe, lap credit not guaranteed). Probe sims 12/12.
+- Git: main branch created at afb66b1, set default via gh; backup tags pushed.
+- Evidence: docs/evidence/ 11 stills + gameplay_recorded.mp4; --evidence tool added.
+- Soak: 6 races, 0 script errors (tunnel look_at crash fixed).
+- Perf: windowed 54 FPS @2.5x timescale (vsync 60).
+- Export templates: download in progress at session end (BLOCKED if unfinished).
+
 ## Session 2026-08-24 (gameplay audit & repair)
 - FIXED (P0): input pump clobbered keyboard by gamepad zeros (speed 0 / no control)
 - FIXED (P0): kart visual nose faced rear; camera mounted on nose (drove "backward")
