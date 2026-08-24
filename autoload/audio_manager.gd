@@ -119,6 +119,11 @@ func acquire_tyre_voice() -> AudioStreamPlayer:
 func release_voice(p: AudioStreamPlayer) -> void:
 	p.queue_free()
 
+func stop_engine_sounds() -> void:
+	for child in get_children():
+		if child is AudioStreamPlayer and child.bus == "Engine":
+			child.stop()
+
 func _render_engine_loop() -> PackedFloat32Array:
 	var n := int(0.25 * Synth.SAMPLE_RATE)
 	var buf := PackedFloat32Array()

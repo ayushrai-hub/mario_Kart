@@ -48,6 +48,7 @@ var battle_time_limit := 150.0
 var clash_sector_size := 4
 var clash_eliminate_count := 1
 var _last_elimination_checkpoint := -1
+var _rank_accum := 0.0
 
 func configure(p_params: Dictionary, built: Dictionary) -> void:
 	params = p_params
@@ -138,7 +139,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if race_state == RaceState.COUNTDOWN:
 		return
-	race_time += delta
+	if race_state in [RaceState.RACING, RaceState.FINAL_LAP, RaceState.FINISHED_WAIT]:
+		race_time += delta
 	if not _collisions_restored and race_time > 3.0:
 		_collisions_restored = true
 		for kart in karts:
@@ -345,6 +347,10 @@ func apply_hit(attacker: Node, victim: Node, item_id: String) -> bool:
 	return hit
 
 func _update_positions() -> void:
+	_rank_accum += get_physics_process_delta_time()
+	if _rank_accum < 0.25:
+		return
+	_rank_accum = 0.0
 	var order := karts.duplicate()
 	order.sort_custom(_position_compare)
 	positions_updated.emit(order)

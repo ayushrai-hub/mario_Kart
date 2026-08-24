@@ -26,6 +26,7 @@ static func build(kart: KartController, rm: RaceManager, race: Node) -> CanvasLa
 	var drift_label := _label(root, "", 24 * scale_f, Color("#59d6ff"))
 	_anchor(drift_label, Vector2(0.86 - safe, 0.74))
 	drift_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	drift_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	var wrong_label := _label(root, "! WRONG WAY !", 34 * scale_f, Color("#ff6f61"))
 	_anchor(wrong_label, Vector2(0.5, 0.3))
 	wrong_label.visible = false
@@ -139,32 +140,62 @@ class HudTicker:
 static func build_pause_menu(race: RaceScene) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 20
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(dim)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.custom_minimum_size = Vector2(320, 320)
-	box.position -= Vector2(160, 160)
-	box.add_theme_constant_override("separation", 14)
+	box.custom_minimum_size = Vector2(340, 340)
+	box.position -= Vector2(170, 170)
+	box.add_theme_constant_override("separation", 12)
 	layer.add_child(box)
 	var title := Label.new()
 	title.text = "Paused"
+	title.name = "Title"
 	title.add_theme_font_size_override("font_size", 40)
 	box.add_child(title)
-	box.add_child(_menu_button("Resume", func(): race.toggle_pause()))
-	box.add_child(_menu_button("Restart Race", func():
+	var resume := _menu_button("Resume", func(): race.toggle_pause())
+	resume.name = "ResumeBtn"
+	box.add_child(resume)
+	box.add_child(_confirm_button("Restart Race", "Restart this race? Current progress is lost.", func():
 		(Engine.get_main_loop() as SceneTree).paused = false
 		var p := GameState.pending_race.duplicate()
 		p["seed"] = randi()
 		MainRouter.launch_race(p)))
-	box.add_child(_menu_button("Quit to Menu", func(): MainRouter.exit_race_to("main_menu")))
+	box.add_child(_controls_panel_button())
+	box.add_child(_confirm_button("Quit to Main Menu", "Leave the race and return to the main menu?", func():
+		MainRouter.exit_race_to("main_menu")))
+	if not OS.has_feature("web"):
+		box.add_child(_confirm_button("Exit Game", "Close Turbo Trails?", func():
+			(Engine.get_main_loop() as SceneTree).quit(0)))
 	return layer
+
+static func _confirm_button(text: String, question: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(240, 44)
+	b.pressed.connect(func(): DeleteConfirm.confirm(question, action))
+	return b
+
+static func _controls_panel_button() -> Button:
+	var b := Button.new()
+	b.text = "Controls"
+	b.custom_minimum_size = Vector2(240, 44)
+	b.pressed.connect(func():
+		var d := AcceptDialog.new()
+		d.title = "Controls"
+		d.dialog_text = "Accelerate W/RT · Brake S/LT · Steer A D or stick\nDrift SPACE/RB · Item E/X · Swap Q/Y\nLook back C/LB · Reset R/Back · Horn H · Pause ESC/Start"
+		d.ok_button_text = "Close"
+		SceneRouter._root.add_child(d)
+		d.popup_centered())
+	return b
 
 static func build_results(results: Array, _race: Node) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 30
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.03, 0.07, 0.85)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)

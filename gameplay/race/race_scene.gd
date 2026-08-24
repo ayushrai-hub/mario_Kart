@@ -209,6 +209,7 @@ func _profile_loadout(lp: Dictionary) -> Dictionary:
 	return lo
 
 func _setup_cameras_and_huds() -> void:
+	await get_tree().physics_frame
 	var locals: Array = []
 	for kart in karts:
 		if kart.is_local_player:
@@ -219,6 +220,7 @@ func _setup_cameras_and_huds() -> void:
 		var cam := ChaseCamera.new()
 		add_child(cam)
 		cam.set_target(locals[0])
+		cam.snap_to_target()
 		cam.make_current()
 		cameras.append(cam)
 		var hud := HUDBuilder.build(locals[0], race_manager, self)
@@ -262,8 +264,6 @@ func _physics_process(_delta: float) -> void:
 	for kart in karts:
 		if not is_instance_valid(kart) or not kart.is_local_player:
 			continue
-		if InputManager.read_device(kart.device_id).get("pause", false):
-			toggle_pause()
 	for hz in built["root"].get_children():
 		if hz is HazardActor and hz.state == "active":
 			for kart in karts:
@@ -296,15 +296,32 @@ func _on_countdown_tick(n: int) -> void:
 func hide_countdown() -> void:
 	countdown_label.visible = false
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		toggle_pause()
+		get_viewport().set_input_as_handled()
+
 func toggle_pause() -> void:
 	if race_manager.race_state == RaceManager.RaceState.RESULTS:
 		return
-	paused = not paused
+	set_paused(not paused)
+
+func set_paused(state: bool) -> void:
+	if paused == state:
+		return
+	paused = state
 	get_tree().paused = paused
-	if pause_menu == null:
+	if paused and pause_menu == null:
 		pause_menu = HUDBuilder.build_pause_menu(self)
+		pause_menu.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(pause_menu)
-	pause_menu.visible = paused
+	if pause_menu != null:
+		pause_menu.visible = paused
+		if paused:
+			var first := pause_menu.find_child("*", true, false)
+			for btn in [pause_menu.find_child("ResumeBtn", true, false)]:
+				if btn is Button:
+					(btn as Button).grab_focus()
 
 func _on_race_finished(results: Array) -> void:
 	if finished_ui_shown:
