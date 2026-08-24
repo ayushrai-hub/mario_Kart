@@ -21,6 +21,14 @@ func mount(node: Node, screen_id: String) -> void:
 	_current = node
 	current_screen_id = screen_id
 	screen_changed.emit(screen_id)
+	if node is Control:
+		var first: Button = (node as Control).find_child("*", true, false) as Button
+		if first == null:
+			for child in (node as Control).find_children("*", "Button", true, false):
+				first = child
+				break
+		if first != null:
+			first.grab_focus()
 
 func goto(screen_id: String, params: Dictionary = {}) -> void:
 	history.append(current_screen_id)

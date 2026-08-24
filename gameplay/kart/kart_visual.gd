@@ -140,8 +140,8 @@ func _build_driver(racer: Dictionary) -> void:
 		var arm_mi := MeshInstance3D.new()
 		arm_mi.mesh = arm
 		arm_mi.material_override = _mat(body_color.darkened(0.15), 0.7)
-		arm_mi.position = Vector3(side * 0.26, 1.08, -0.14)
-		arm_mi.rotation_degrees = Vector3(48.0, 0.0, side * -8.0)
+		arm_mi.position = Vector3(side * 0.24, 1.06, -0.16)
+		arm_mi.rotation_degrees = Vector3(38.0, 0.0, side * 14.0)
 		driver.add_child(arm_mi)
 		var hand := SphereMesh.new()
 		hand.radius = 0.075
@@ -149,7 +149,7 @@ func _build_driver(racer: Dictionary) -> void:
 		var hand_mi := MeshInstance3D.new()
 		hand_mi.mesh = hand
 		hand_mi.material_override = _mat(skin, 0.6)
-		hand_mi.position = Vector3(side * 0.17, 1.04, -0.32)
+		hand_mi.position = Vector3(side * 0.19, 1.0, -0.3)
 		driver.add_child(hand_mi)
 	for side in [-1.0, 1.0]:
 		var leg := CapsuleMesh.new()
