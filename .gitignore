@@ -1,0 +1,11 @@
+.DS_Store
+.godot/
+*.tmp
+export/builds/*
+!export/builds/.gitkeep
+tools/bin/Godot.app/
+*.pyc
+__pycache__/
+
+# OpenMemory - IDE/Assistant specific rules
+.cursor/rules/openmemory.mdc

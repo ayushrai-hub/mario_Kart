@@ -1,0 +1,56 @@
+# PROGRESS — implementation status (v1.0.0)
+
+Legend: ✅ complete · 🟡 functional but tunable/shallow · 🔜 roadmap
+
+## Core systems
+- ✅ Arcade kart controller (CharacterBody3D): state machine (17 states), multi-ray
+  ground sensing, smoothed normal alignment, curves for accel/steer/grip/drag/FOV
+- ✅ Drift system with Spark/Surge/Overcharge tiers, energy quality gates, anti-hop-exploit
+- ✅ Start-boost timing window, slipstream, ramp tricks + landing boosts, boost pads,
+  rails, wall-drive zones, water skim, off-road penalties, weight-based collisions
+- ✅ Recovery manager + authoritative off-track watchdog + checkpoint-safe respawn
+- ✅ Surface system (14 surfaces × tyre relief), weather grip multipliers
+- 🟡 Physics-AI racing pace needs tuning (see AI notes below)
+
+## Content
+- ✅ 8 racers / 12 chassis / engines·tyres·spoilers·fronts / 24 decals / 12 paints /
+  8 horns / 6 trails / accessories — all data-driven with budgets enforced by tests
+- ✅ 12 tracks + 3 arenas + Drive Park hub fully procedural & validated (65 checks)
+- ✅ Hazards framework with telegraphs (drop/sweep/cross/gust/barrier/pulse/collapse)
+- 🟡 Hazard variety is pattern-based rather than bespoke set-pieces per track
+
+## Modes
+- ✅ Quick Race (full rule surface), Circuit Tours (scoring/tie-break/medals/resume),
+  Time Attack (+ghost record/playback/versioning), Checkpoint Clash,
+  Core Rush / Crown Circuit / Pulse Tag, Drive Park portals, Licence Challenges ×8
+- 🟡 Tour podium sequence is a results overlay (not a cinematic)
+
+## Multiplayer
+- ✅ ENet lobby (host/join/discovery/ready/rules/handshake/rate limits), authoritative
+  race sync (snapshots+inputs+events), dedicated server CLI flags
+- 🟡 Client-side prediction is minimal (LAN-appropriate interpolation only)
+- ❌ Internet matchmaking/NAT traversal — explicitly out of scope (documented)
+
+## UI / UX
+- ✅ 25 screens incl. first-run accessibility setup, garage with live stat deltas &
+  rotating preview, loadouts (≤10, rename/duplicate/delete w/ confirm), lobby, records,
+  licences, achievements, credits; HUD with all required widgets + simplified mode
+- ✅ Accessibility bundle (see ACCESSIBILITY.md) — reduced motion, flash reduction,
+  mono audio, high contrast, assists, remapping, scales
+
+## Audio
+- ✅ Fully procedural SFX (30+) and music sequencer themes (menu/garage/3 tours/battle/
+  results/drive park) with clean loop points, independent buses, mono option
+- 🟡 Engine audio is a single filtered loop pitched by speed (no per-surface layering)
+
+## Tooling & QA
+- ✅ Track validator CLI (65 checks), unit/integration suite (94 checks), boot smoke,
+  deterministic race simulations for all 12 tracks, bootstrap/run/export scripts,
+  export presets for macOS/Windows/Linux(+Web stub)
+- 🟡 Physics-AI lap-time parity across difficulty profiles not yet benchmarked in CI
+
+## Known tuning debt (next sprint candidates)
+1. Physics-AI cornering pace vs RouteProbe baseline; widen braking lookahead on hairpins.
+2. Kart-kart collision feel (mass impulse shaping) at high speed differentials.
+3. Per-surface engine/tyre audio layering.
+4. Ghost playback smoothing between 20 Hz samples.

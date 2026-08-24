@@ -1,0 +1,54 @@
+config_version=5
+
+[application]
+
+config/name="Turbo Trails"
+config/description="An original arcade kart racer built from scratch with Godot 4."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7")
+boot_splash/bg_color=Color(0.07, 0.09, 0.16, 1)
+boot_splash/show_image=false
+config/icon="res://art/icons/icon.svg"
+
+[audio]
+
+buses/default_bus_layout=""
+
+[autoload]
+
+EventBus="*res://autoload/event_bus.gd"
+GameConfig="*res://autoload/game_config.gd"
+GameState="*res://autoload/game_state.gd"
+SceneRouter="*res://autoload/scene_router.gd"
+SaveManager="*res://autoload/save_manager.gd"
+SettingsManager="*res://autoload/settings_manager.gd"
+InputManager="*res://autoload/input_manager.gd"
+AudioManager="*res://autoload/audio_manager.gd"
+ContentRegistry="*res://autoload/content_registry.gd"
+ProgressionManager="*res://autoload/progression_manager.gd"
+NetManager="*res://autoload/net_manager.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+
+[physics]
+
+common/physics_ticks_per_second=60
+3d/default_gravity=22.0
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+environment/defaults/default_clear_color=Color(0.07, 0.09, 0.16, 1)
+textures/vram_compression/import_etc2_astc=true
