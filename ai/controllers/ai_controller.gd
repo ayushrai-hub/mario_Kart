@@ -56,6 +56,7 @@ func _emit_steer(raw: float) -> void:
 var s_m := 0.0
 var _last_sign := 1.0
 var _wrong_facing_time := 0.0
+var _self_right_cd := 0
 
 func _steer_frame(delta: float) -> void:
 	var n := race_manager.samples.size()
@@ -63,42 +64,25 @@ func _steer_frame(delta: float) -> void:
 	var prog := race_manager.progress_of(kart)
 	var idx := MathX.wrap_index(int(prog.get("idx", 0)), n)
 	var spd := MathX.flatten_dir(kart.velocity).length()
-	var fwd := MathX.flatten_dir(-kart.global_transform.basis.z)
-	if fwd.length_squared() < 0.001:
-		fwd = Vector3.FORWARD
-	fwd = fwd.normalized()
-	var T := MathX.flatten_dir(race_manager.tangents[idx])
-	if T.length_squared() < 0.001:
-		T = Vector3.FORWARD
-	T = T.normalized()
-	var sign_fwd := signf(fwd.dot(T))
-	if absf(sign_fwd) < 0.05:
-		sign_fwd = _last_sign
-	_last_sign = sign_fwd
-	if sign_fwd < -0.2:
-		_wrong_facing_time += delta
-	else:
-		_wrong_facing_time = maxf(_wrong_facing_time - delta * 2.0, 0.0)
-	if _wrong_facing_time > 1.0:
-		kart.input_state["throttle"] = 0.35
-		kart.input_state["brake"] = 0.0
-		kart.input_state["drift"] = false
-		_emit_steer(clampf(-MathX.signed_angle_flat(fwd, T) * 1.4, -1.0, 1.0))
-		return
-	s_m += spd * delta * sign_fwd
+
 	if kart.sm.current_id == KartController.S.RECOVERING:
 		var cp_i := clampi(int(prog.get("cp_next", 1)) - 1, 0, race_manager.checkpoints.size() - 1)
 		s_m = float(race_manager.checkpoints[cp_i]["idx"]) * spacing - 4.0
 
-	var look := clampf(spd * 0.65, 7.0, 24.0)
-	var t_dist := fposmod(s_m + look, race_manager.track_length)
-	var t_idx := MathX.wrap_index(int(t_dist / spacing), n)
+	var basis_x := kart.global_transform.basis.x
+	var fwd := MathX.flatten_dir(-kart.global_transform.basis.z)
+	if fwd.length_squared() < 0.001:
+		fwd = Vector3.FORWARD
+	fwd = fwd.normalized()
+
+	var look := clampf(spd * 0.62, 6.5, 23.0)
+	var t_idx := MathX.wrap_index(idx + int(look / spacing), n)
 	var half_w: float = race_manager.width_at(idx)
-	var right := race_manager.frames[t_idx].x
-	var to_target: Vector3 = race_manager.samples[t_idx] + right * clampf(_lateral_line(idx), -half_w * 0.45, half_w * 0.45) - kart.global_position
-	var desired_angle := MathX.signed_angle_flat(fwd, to_target)
-	var noise := steering_noise * sin(Time.get_ticks_msec() * 0.001 * 5.0 + float(kart.kart_index))
-	var raw_steer := clampf(desired_angle * 1.35 + noise * 0.4, -0.8, 0.8)
+	var target_pos: Vector3 = race_manager.samples[t_idx] + race_manager.frames[t_idx].x * clampf(_lateral_line(idx), -half_w * 0.4, half_w * 0.4)
+	var to_t := target_pos - kart.global_position
+	var alpha := atan2(to_t.dot(basis_x), maxf(to_t.dot(fwd), 0.001))
+	var spd_gate := clampf(spd / 7.0, 0.25, 1.0)
+	var raw_steer := clampf(-alpha * 1.15 * spd_gate, -0.72, 0.72)
 	if _mistake_timer > 0.0:
 		raw_steer *= -0.55
 	_emit_steer(raw_steer)
@@ -114,21 +98,15 @@ func _steer_frame(delta: float) -> void:
 	if spd > kart.top_speed * target_frac * 1.18:
 		brake = 0.55
 		throttle = 0.1
+	if absf(alpha) > 0.85 and spd > kart.top_speed * 0.5:
+		brake = maxf(brake, 0.4)
+		throttle = 0.2
 	throttle *= float(SurfaceDB.get_surface(race_manager.surface_at_index(idx)).get("ai_factor", 1.0))
 	kart.input_state["throttle"] = throttle
 	kart.input_state["brake"] = brake
 
-	var lat: float = (race_manager.samples[idx] - kart.global_position).dot(race_manager.frames[idx].x)
-	if absf(lat) > half_w * 0.62:
-		var toward_center := MathX.signed_angle_flat(fwd, MathX.flatten_dir(race_manager.samples[idx] - kart.global_position))
-		var corr_raw := clampf(signf(lat) * 0.95 + toward_center * 0.9, -1.0, 1.0)
-		if absf(lat) > half_w * 1.15:
-			kart.input_state["throttle"] = 0.3
-			kart.input_state["drift"] = false
-		_emit_steer(corr_raw)
-
-	var want_drift := absf(desired_angle) > 0.26 and spd > kart.top_speed * 0.45 and turn < 0.05
-	want_drift = want_drift and rng.randf() < 0.5 + item_skill * 0.3
+	var want_drift := absf(alpha) > 0.3 and spd > kart.top_speed * 0.45 and turn < 0.06
+	want_drift = want_drift and rng.randf() < 0.45 + item_skill * 0.3
 	kart.input_state["drift"] = want_drift and kart.sm.current_id == KartController.S.DRIFTING
 	if want_drift and kart.grounded and kart.hop_cooldown <= 0.0 and kart.sm.current_id != KartController.S.DRIFTING:
 		var current_steer: float = -float(kart.input_state.get("steer", 0.0))

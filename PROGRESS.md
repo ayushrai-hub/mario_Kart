@@ -49,6 +49,20 @@ Legend: ✅ complete · 🟡 functional but tunable/shallow · 🔜 roadmap
   export presets for macOS/Windows/Linux(+Web stub)
 - 🟡 Physics-AI lap-time parity across difficulty profiles not yet benchmarked in CI
 
+## Session 2026-08-24 (gameplay audit & repair)
+- FIXED (P0): input pump clobbered keyboard by gamepad zeros (speed 0 / no control)
+- FIXED (P0): kart visual nose faced rear; camera mounted on nose (drove "backward")
+- FIXED (P0): camera never rotated with heading (kart left frame); ultrawide FOV
+- FIXED (P0): euler yaw feedback shake -> authoritative heading_yaw model
+- FIXED (P1): road buried under terrain disc; banking/width noise (uneven ride)
+- FIXED (P1): start gantry/checker/curbs/edge-lines/arrows added; minimap panel+dot
+- FIXED (P1): pause (ESC/Start) idempotent overlay; confirm dialogs; web-safe exit
+- FIXED (P1): quit-to-menu crash; race timer inflated during grid intro
+- FIXED (P1): recovery stacking; lap hit-flags persisting across laps
+- EVIDENCE: docs/evidence/gameplay_recorded.mp4 (in-engine capture, h264+aac)
+- OPEN: physics-AI full-field lap robustness (PARTIAL); export smoke blocked on templates
+- Full detail: docs/GAMEPLAY_AUDIT_AND_FIX_REPORT.md, docs/FINAL_COMPLETION_AUDIT.md
+
 ## Known tuning debt (next sprint candidates)
 1. Physics-AI cornering pace vs RouteProbe baseline; widen braking lookahead on hairpins.
 2. Kart-kart collision feel (mass impulse shaping) at high speed differentials.

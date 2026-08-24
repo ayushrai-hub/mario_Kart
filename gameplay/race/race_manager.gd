@@ -118,7 +118,6 @@ func _go_race() -> void:
 	EventBus.play_sfx("countdown_go")
 	for kart in karts:
 		kart.begin_race()
-		kart.collision_mask = GameConfig.PHYSICS_LAYER_WORLD
 		var hits: int = int(_start_boost_hits.get(kart.get_instance_id(), 0))
 		if hits > 0:
 			kart.boost_timer = 0.7 + 0.15 * mini(hits, 2)
@@ -141,11 +140,6 @@ func _physics_process(delta: float) -> void:
 		return
 	if race_state in [RaceState.RACING, RaceState.FINAL_LAP, RaceState.FINISHED_WAIT]:
 		race_time += delta
-	if not _collisions_restored and race_time > 3.0:
-		_collisions_restored = true
-		for kart in karts:
-			if is_instance_valid(kart):
-				kart.collision_mask = GameConfig.PHYSICS_LAYER_WORLD | GameConfig.PHYSICS_LAYER_KART
 	_offtrack_watchdog()
 	_update_progress_all(delta)
 	_update_positions()
@@ -223,10 +217,10 @@ func _update_progress_all(delta: float) -> void:
 						if int(prog.get("hits", 0)) >= maxi(checkpoints.size() - 4, 8):
 							laps_done += 1
 							lap = laps_done
-							prog["hits"] = 0
 							_on_lap_completed(kart)
-						else:
-							prog["hits"] = 0
+						for cclear in range(1, checkpoints.size()):
+							prog.erase("hit_%d" % cclear)
+						prog["hits"] = 0
 					elif int(prog.get("hit_%d" % ci, 0)) == 0:
 						prog["hit_%d" % ci] = 1
 						prog["hits"] = int(prog.get("hits", 0)) + 1
@@ -247,8 +241,8 @@ func _nearest_index_windowed(pos: Vector3, around_idx: int) -> int:
 		if d < best_d:
 			best_d = d
 			best_idx = i
-	if best_d > 3600.0:
-		for i in range(0, n, 4):
+	if best_d > 900.0:
+		for i in range(0, n, 2):
 			var d := samples[i].distance_squared_to(pos)
 			if d < best_d:
 				best_d = d
@@ -304,7 +298,7 @@ func _offtrack_watchdog() -> void:
 		if not is_instance_valid(kart) or kart.finish_locked or kart.sm.current_id == KartController.S.RECOVERING:
 			continue
 		var id: int = kart.get_instance_id()
-		if Time.get_ticks_msec() < int(_recovery_cooldowns.get(id, 0)):
+		if kart.has_meta("probe_driven") or Time.get_ticks_msec() < int(_recovery_cooldowns.get(id, 0)):
 			continue
 		var prog := progress_of(kart)
 		var idx := MathX.wrap_index(int(prog.get("idx", 0)), n)
@@ -320,6 +314,10 @@ func get_recovery_transform(kart: KartController) -> Transform3D:
 	cp_i = clampi(cp_i, 0, checkpoints.size() - 1)
 	var cptf: Transform3D = checkpoints[cp_i]["transform"]
 	var out := cptf
+	var row := kart.kart_index / 2
+	var col := kart.kart_index % 2
+	out.origin += cptf.basis.z * (-(2.8 + 3.4 * float(row)))
+	out.origin += cptf.basis.x * (1.9 if col == 0 else -1.9)
 	out.origin += Vector3.UP * 0.7
 	return out
 

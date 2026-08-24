@@ -131,6 +131,7 @@ func read_device(device_id: int) -> Dictionary:
 		out["reset"] = Input.is_action_just_pressed("reset_kart")
 		out["horn"] = Input.is_action_just_pressed("horn")
 		out["pause"] = Input.is_action_just_pressed("pause")
+	elif device_id >= 0:
 		var pad := device_id
 		var lx := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
 		out["steer"] = clampf(signf(lx) * maxf(absf(lx) - 0.12, 0.0) / 0.88 * sens, -1.0, 1.0)

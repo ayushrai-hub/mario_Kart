@@ -104,6 +104,6 @@ static func generated_loop(radius: float, variation: float, lobes: int, seed_val
 	for i in count:
 		var theta := TAU * float(i) / float(count)
 		var r := radius * (1.0 + variation * sin(float(lobes) * theta + phase) + variation * 0.4 * sin(float(lobes + 2) * theta * 1.7 + phase * 2.3))
-		var y := elev_amp * sin(2.0 * theta + phase) + 0.6 * elev_amp * sin(5.0 * theta)
+		var y := elev_amp * sin(2.0 * theta + phase) + 0.3 * elev_amp * sin(4.0 * theta)
 		pts.append(Vector3(cos(theta) * r, maxf(y, -elev_amp * 0.5), sin(theta) * r))
 	return pts

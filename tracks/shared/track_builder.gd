@@ -32,16 +32,28 @@ func build(p_def: TrackDef) -> Dictionary:
 		var behind := curve.sample_baked(fmod(t * curve_length - 3.0 + curve_length, curve_length), true)
 		tangents.append((ahead - behind).normalized())
 		widths.append(def.base_width * 0.5 * (1.0 + def.width_var / maxf(def.base_width, 1.0) * sin(TAU * t * 3.0)))
+	var sm_w := PackedFloat32Array()
+	sm_w.resize(widths.size())
+	for wi in widths.size():
+		var acc3 := 0.0
+		for w3 in range(-5, 6):
+			acc3 += widths[MathX.wrap_index(wi + w3, widths.size())]
+		sm_w[wi] = acc3 / 11.0
+	widths = sm_w
 	frames = MathX.parallel_transport_frames(samples)
+	for fi in frames.size():
+		if frames[fi].determinant() < 0.0:
+			var fw := frames[fi].z.normalized()
+			var rr := Vector3.UP.cross(fw).normalized()
+			var uu := fw.cross(rr).normalized()
+			frames[fi] = Basis(rr, uu, fw)
 	if def.closed and frames.size() > 8:
-		var last_fwd: Vector3 = frames[-1].z
-		var first_fwd: Vector3 = frames[0].z
-		if last_fwd.dot(first_fwd) < -0.7:
-			for i in range(frames.size() - 4, frames.size()):
-				var blend := float(i - (frames.size() - 5)) / 5.0
-				var fwd := last_fwd.slerp(first_fwd, blend).normalized()
-				var right := Vector3.UP.cross(fwd).normalized()
-				var up := fwd.cross(right).normalized()
+		for i in range(frames.size() - 6, frames.size()):
+			var a: Basis = frames[i]
+			if a.determinant() < 0.0:
+				var fwd: Vector3 = a.z.normalized()
+				var right: Vector3 = Vector3.UP.cross(fwd).normalized()
+				var up: Vector3 = fwd.cross(right).normalized()
 				frames[i] = Basis(right, up, fwd)
 	checkpoint_count = def.checkpoint_count
 	var out := {
@@ -57,6 +69,32 @@ func build(p_def: TrackDef) -> Dictionary:
 	_build_start_markings()
 	_build_guidance()
 	_build_curbs()
+	_build_edge_lines()
+	if OS.has_environment("TT_ROAD_DEBUG"):
+		var n2 := samples.size()
+		var bad_quads := 0
+		for qi in n2:
+			var qj := (qi + 1) % n2
+			var ri := frames[qi].x
+			var rj := frames[qj].x
+			var li2 := samples[qi] - ri * widths[qi]
+			var ri2 := samples[qi] + ri * widths[qi]
+			var lj2 := samples[qj] - rj * widths[qj]
+			var rj2 := samples[qj] + rj * widths[qj]
+			var n1 := (ri2 - li2).cross(lj2 - li2)
+			var n2b := (rj2 - ri2).cross(lj2 - ri2)
+			if n1.dot(frames[qi].y) < 0.0 or n2b.dot(frames[qi].y) < 0.0:
+				bad_quads += 1
+		print("[roadgeo] %s total_inverted=%d" % [def.id, bad_quads])
+	if OS.has_environment("TT_ROAD_DEBUG") and root.is_inside_tree():
+		var space3: PhysicsDirectSpaceState3D = root.get_world_3d().direct_space_state
+		var n2: int = samples.size()
+		for probe_i2 in [0, 1, 2, n2 - 3, n2 - 2, n2 - 1, n2 / 2]:
+			var pidx := MathX.wrap_index(probe_i2, n2)
+			var from: Vector3 = samples[pidx] + Vector3.UP * 2.0
+			var q := PhysicsRayQueryParameters3D.create(from, from - Vector3.UP * 6.0, GameConfig.PHYSICS_LAYER_WORLD)
+			var hit: Dictionary = space3.intersect_ray(q)
+			print("[roaddbg] idx=%d hit=%s" % [pidx, str(not hit.is_empty())])
 	for pad in def.boost_pads:
 		_build_boost_pad(float(pad["t"]))
 	for r in def.ramps:
@@ -90,6 +128,12 @@ func position_at_t(t_norm: float) -> Vector3:
 func _surface_for_index(i: int) -> String:
 	return def.sample_surface_at(float(i) / float(samples.size()))
 
+static func tri(st: SurfaceTool, c: Color, n: Vector3, uv: Vector2, pos: Vector3) -> void:
+	st.set_color(c)
+	st.set_normal(n)
+	st.set_uv(uv)
+	st.add_vertex(pos)
+
 func _build_road_mesh() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -98,46 +142,53 @@ func _build_road_mesh() -> void:
 	body_mat.vertex_color_use_as_albedo = true
 	body_mat.roughness = 0.85
 	var seg_colors := {
-		"road": Color(0.32, 0.33, 0.36), "hi_grip": Color(0.25, 0.27, 0.33),
+		"road": Color(0.23, 0.24, 0.27), "hi_grip": Color(0.25, 0.27, 0.33),
 		"dirt": Color(0.45, 0.35, 0.24), "sand": Color(0.78, 0.66, 0.44),
 		"ice": Color(0.75, 0.86, 0.95), "snow": Color(0.88, 0.91, 0.95),
 		"metal": Color(0.45, 0.48, 0.53), "shallow_water": Color(0.3, 0.55, 0.65),
 		"boost_surface": Color(0.15, 0.45, 0.5), "magnetic_wall": Color(0.3, 0.4, 0.55)
 	}
 	var n := samples.size()
+	var banks := PackedFloat32Array()
+	banks.resize(n)
+	for i in n:
+		banks[i] = clampf(_curvature_at(i) * 30.0, -1.0, 1.0)
+	var sm := PackedFloat32Array()
+	sm.resize(n)
+	for i in n:
+		var acc2 := 0.0
+		for w in range(-4, 5):
+			acc2 += banks[MathX.wrap_index(i + w, n)]
+		sm[i] = acc2 / 9.0
 	for i in n:
 		var j := (i + 1) % n
 		var right_i := frames[i].x
 		var right_j := frames[j].x
 		var half_i := widths[i]
 		var half_j := widths[j]
-		var bank_i := def.banking * clampf(_curvature_at(i) * 30.0, -1.0, 1.0)
-		var bank_j := def.banking * clampf(_curvature_at(j) * 30.0, -1.0, 1.0)
+		var bank_i := def.banking * sm[i]
+		var bank_j := def.banking * sm[j]
 		var li := samples[i] - right_i.rotated(frames[i].z, bank_i) * half_i
 		var ri := samples[i] + right_i.rotated(frames[i].z, bank_i) * half_i
 		var lj := samples[j] - right_j.rotated(frames[j].z, bank_j) * half_j
 		var rj := samples[j] + right_j.rotated(frames[j].z, bank_j) * half_j
 		var surf: Color = seg_colors.get(_surface_for_index(i), seg_colors["road"])
-		st.set_color(surf.lightened(0.06 if i % 12 < 6 else 0.0))
-		st.set_normal(frames[i].y)
-		st.set_uv(Vector2(0, float(i) * 0.25))
-		st.add_vertex(li)
-		st.set_color(surf.lightened(0.06 if i % 12 < 6 else 0.0))
-		st.set_uv(Vector2(1, float(i) * 0.25))
-		st.add_vertex(ri)
-		st.set_color(seg_colors.get(_surface_for_index(j), seg_colors["road"]).lightened(0.06 if j % 12 < 6 else 0.0))
-		st.set_normal(frames[j].y)
-		st.set_uv(Vector2(0, float(j) * 0.25))
-		st.add_vertex(lj)
-		st.add_vertex(ri)
-		st.add_vertex(rj)
-		st.add_vertex(lj)
+		var col_i: Color = surf.lightened(0.06 if i % 12 < 6 else 0.0)
+		var col_j: Color = seg_colors.get(_surface_for_index(j), seg_colors["road"]).lightened(0.06 if j % 12 < 6 else 0.0)
+		tri(st, col_i, frames[i].y, Vector2(0, float(i) * 0.25), li)
+		tri(st, col_i, frames[i].y, Vector2(1, float(i) * 0.25), ri)
+		tri(st, col_j, frames[j].y, Vector2(0, float(j) * 0.25), lj)
+
+		tri(st, col_i, frames[i].y, Vector2(1, float(i) * 0.25), ri)
+		tri(st, col_j, frames[j].y, Vector2(1, float(j) * 0.25), rj)
+		tri(st, col_j, frames[j].y, Vector2(0, float(j) * 0.25), lj)
 	var mesh := st.commit()
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = body_mat
 	root.add_child(mi)
 	var static_body := StaticBody3D.new()
+	static_body.name = "RoadCollider"
 	static_body.collision_layer = GameConfig.PHYSICS_LAYER_WORLD
 	var shape := CollisionShape3D.new()
 	var concave := ConcavePolygonShape3D.new()
@@ -235,33 +286,33 @@ func _build_start_markings() -> void:
 	checker.albedo_color = Color(0.92, 0.92, 0.95)
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.08, 0.09, 0.11)
-	var cells := 10
+	var cells := 16
 	var cw := widths[0] * 2.0 / float(cells)
 	for c in cells:
-		for r in 2:
+		for r in 1:
 			var mi := MeshInstance3D.new()
 			var plane := PlaneMesh.new()
-			plane.size = Vector2(cw, 1.6)
+			plane.size = Vector2(cw, 0.9)
 			mi.mesh = plane
 			mi.material_override = checker if (c + r) % 2 == 0 else dark
 			var off := -widths[0] + cw * (float(c) + 0.5)
-			mi.position = samples[0] + right * off + up * 0.06 - fwd * (0.8 + r * 1.6)
+			mi.position = samples[0] + right * off + up * 0.06 - fwd * (0.5 + r * 0.9)
 			mi.transform.basis = Basis(frames[0])
 			mi.rotate_object_local(Vector3.RIGHT, -PI / 2.0)
 			root.add_child(mi)
 	var pm := BoxMesh.new()
-	pm.size = Vector3(0.5, 5.5, 0.5)
+	pm.size = Vector3(0.4, 4.6, 0.4)
 	var post_mat := StandardMaterial3D.new()
 	post_mat.albedo_color = Color(0.75, 0.75, 0.8)
 	pm.material = post_mat
 	for side in [-1.0, 1.0]:
 		var post := MeshInstance3D.new()
 		post.mesh = pm
-		post.position = samples[0] + right * side * (widths[0] + 0.8) + up * 2.75
+		post.position = samples[0] + right * side * (widths[0] + 0.7) + up * 2.3
 		root.add_child(post)
 	var beam := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(widths[0] * 2.0 + 1.6, 1.4, 0.4)
+	bm.size = Vector3(widths[0] * 2.0 + 1.2, 1.1, 0.35)
 	beam.mesh = bm
 	var banner := StandardMaterial3D.new()
 	banner.albedo_color = Color("#12182a")
@@ -269,7 +320,7 @@ func _build_start_markings() -> void:
 	banner.emission = Color("#ffb454")
 	banner.emission_energy_multiplier = 0.6
 	beam.material_override = banner
-	beam.position = samples[0] + up * 5.9
+	beam.position = samples[0] + up * 5.0
 	root.add_child(beam)
 
 func _build_guidance() -> void:
@@ -303,6 +354,37 @@ func _build_guidance() -> void:
 			dm.rotate_object_local(Vector3.RIGHT, -PI / 2.0)
 			root.add_child(dm)
 
+func _build_edge_lines() -> void:
+	var line_mat := StandardMaterial3D.new()
+	line_mat.albedo_color = Color(0.95, 0.95, 0.97)
+	line_mat.emission_enabled = true
+	line_mat.emission = Color(0.55, 0.55, 0.6)
+	line_mat.emission_energy_multiplier = 0.35
+	var n := samples.size()
+	for side in [-1.0, 1.0]:
+		for k in range(0, n, 4):
+			var i1 := MathX.wrap_index(k + 4, n)
+			var fr_k := Vector3.UP.cross(tangents[k]).normalized()
+			var fr_m := Vector3.UP.cross(tangents[i1]).normalized()
+			if fr_k.length_squared() < 0.5:
+				fr_k = frames[k].x
+			if fr_m.length_squared() < 0.5:
+				fr_m = frames[i1].x
+			var a: Vector3 = samples[k] + fr_k * side * (widths[k] - 0.45)
+			var b: Vector3 = samples[i1] + fr_m * side * (widths[i1] - 0.45)
+			var mid: Vector3 = (a + b) * 0.5 + frames[k].y * 0.05
+			var len_m: float = a.distance_to(b) + 0.2
+			var strip := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(0.16, 0.02, len_m)
+			strip.mesh = box
+			strip.material_override = line_mat
+			strip.position = mid
+			var dir: Vector3 = (b - a).normalized()
+			if dir.length_squared() > 0.001:
+				strip.transform.basis = Basis(Vector3.UP, atan2(-dir.x, -dir.z))
+			root.add_child(strip)
+
 func _build_curbs() -> void:
 	var red := StandardMaterial3D.new()
 	red.albedo_color = Color(0.85, 0.25, 0.2)
@@ -313,8 +395,14 @@ func _build_curbs() -> void:
 		for k in range(0, n, 4):
 			var i1 := MathX.wrap_index(k + 4, n)
 			var mat := red if (k / 4) % 2 == 0 else white
-			var a: Vector3 = samples[k] + frames[k].x * side * widths[k]
-			var b: Vector3 = samples[i1] + frames[i1].x * side * widths[i1]
+			var fr_k := Vector3.UP.cross(tangents[k]).normalized()
+			var fr_m := Vector3.UP.cross(tangents[i1]).normalized()
+			if fr_k.length_squared() < 0.5:
+				fr_k = frames[k].x
+			if fr_m.length_squared() < 0.5:
+				fr_m = frames[i1].x
+			var a: Vector3 = samples[k] + fr_k * side * widths[k]
+			var b: Vector3 = samples[i1] + fr_m * side * widths[i1]
 			var mid: Vector3 = (a + b) * 0.5 + frames[k].y * 0.04
 			var len_m: float = a.distance_to(b) + 0.4
 			var curb := MeshInstance3D.new()
@@ -368,6 +456,7 @@ func _build_ramp(t: float) -> void:
 	ramp.rotate_object_local(Vector3.UP, PI)
 	root.add_child(ramp)
 	var body := StaticBody3D.new()
+	body.name = "RampBody_%d" % int(t * 100.0)
 	var cs := CollisionShape3D.new()
 	var shape := ConvexPolygonShape3D.new()
 	var prism_mesh := prism as PrismMesh
@@ -490,11 +579,11 @@ func _build_shortcuts() -> Array:
 			st.set_color(Color(0.5, 0.42, 0.28))
 			st.set_normal(branch_frames[k].y)
 			st.add_vertex(l0)
-			st.add_vertex(r0)
 			st.add_vertex(l1)
 			st.add_vertex(r0)
+			st.add_vertex(r0)
+			st.add_vertex(l1)
 			st.add_vertex(r1)
-			st.add_vertex(l1)
 		var mi := MeshInstance3D.new()
 		var mesh := st.commit()
 		mi.mesh = mesh
@@ -504,10 +593,12 @@ func _build_shortcuts() -> Array:
 		mi.material_override = mat
 		root.add_child(mi)
 		var sb := StaticBody3D.new()
+		sb.name = "ShortcutStrip_%d" % branches.size()
 		sb.collision_layer = GameConfig.PHYSICS_LAYER_WORLD
 		var cs := CollisionShape3D.new()
 		var concave := ConcavePolygonShape3D.new()
 		concave.set_faces(mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+		concave.backface_collision = true
 		cs.shape = concave
 		sb.add_child(cs)
 		root.add_child(sb)
@@ -523,10 +614,10 @@ func _build_edge_walls() -> void:
 			var j := (i + 1) % n
 			var edge_i: Vector3 = samples[i] + frames[i].x * side * (widths[i] + 0.4)
 			var edge_j: Vector3 = samples[j] + frames[j].x * side * (widths[j] + 0.4)
-			var bi_l: Vector3 = edge_i - frames[i].y * 3.0
-			var ti_l: Vector3 = edge_i + frames[i].y * 2.4
-			var bi_j: Vector3 = edge_j - frames[j].y * 3.0
-			var ti_j: Vector3 = edge_j + frames[j].y * 2.4
+			var bi_l: Vector3 = edge_i - frames[i].y * 6.0
+			var ti_l: Vector3 = edge_i + frames[i].y * 3.4
+			var bi_j: Vector3 = edge_j - frames[j].y * 6.0
+			var ti_j: Vector3 = edge_j + frames[j].y * 3.4
 			if side > 0.0:
 				st.add_vertex(bi_l)
 				st.add_vertex(bi_j)
@@ -543,13 +634,35 @@ func _build_edge_walls() -> void:
 				st.add_vertex(ti_j)
 		var mesh := st.commit()
 		var sb := StaticBody3D.new()
+		sb.name = "Wall_%s" % ("R" if side > 0.0 else "L")
 		sb.collision_layer = GameConfig.PHYSICS_LAYER_WORLD
 		var cs := CollisionShape3D.new()
 		var concave := ConcavePolygonShape3D.new()
 		concave.set_faces(mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+		concave.backface_collision = true
 		cs.shape = concave
 		sb.add_child(cs)
 		root.add_child(sb)
+		if OS.has_environment("TT_WALL_DEBUG"):
+			var faces: PackedVector3Array = concave.get_faces()
+			var bad := 0
+			for fi in range(0, faces.size(), 3):
+				var fp := faces[fi]
+				var nearest := _nearest_sample_global(fp)
+				var lateral := absf((fp - samples[nearest]).dot(Vector3.UP.cross(tangents[nearest]).normalized()))
+				if lateral < 3.0:
+					bad += 1
+			print("[walldbg] %s bad_faces=%d" % [sb.name, bad])
+
+func _nearest_sample_global(p: Vector3) -> int:
+	var best := 0
+	var bd := INF
+	for i in samples.size():
+		var dd := samples[i].distance_squared_to(p)
+		if dd < bd:
+			bd = dd
+			best = i
+	return best
 
 func _build_edges_and_rails() -> void:
 	_build_edge_walls()

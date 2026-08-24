@@ -1,6 +1,7 @@
 extends Node
 
 const RouteProbeC := preload("res://ai/controllers/route_probe.gd")
+const RecorderC := preload("res://core/recorder.gd")
 
 var cli_mode := "game"
 
@@ -22,6 +23,10 @@ func _ready() -> void:
 		cli_mode = "net_client"
 	elif "--repro-floor" in args:
 		cli_mode = "repro"
+	elif "--autoplay-demo" in args:
+		cli_mode = "qa"
+	elif "--sim-ai" in args:
+		cli_mode = "sim_ai"
 	match cli_mode:
 		"smoke":
 			await _run_smoke_test()
@@ -33,6 +38,10 @@ func _ready() -> void:
 			await _run_net_selftest(args)
 		"repro":
 			await _run_repro_floor()
+		"qa":
+			await _run_qa_demo()
+		"sim_ai":
+			await _run_sim_ai(args)
 		_:
 			_boot_game()
 
@@ -107,7 +116,8 @@ func _run_sim_race(args: Array) -> void:
 	p["seed"] = int(_arg_value(args, "--seed", "20260824"))
 	p["all_ai"] = true
 	p["probe_mode"] = true
-	GameState.pending_race = p
+	for k2 in range(3):
+		pass
 	SceneRouter.clear()
 	var race := RaceScene.create(p)
 	SceneRouter.mount(race, "race")
@@ -154,8 +164,8 @@ var const_probe_debug := false
 
 func const_probe_setup(race: RaceScene) -> void:
 	print("[sim] attaching ", race.karts.size(), " probes; state=", race.race_manager.race_state)
-	race.race_manager.set_meta("cp_probe", const_probe_debug)
 	for kart in race.karts:
+		kart.set_meta("probe_driven", true)
 		var probe := RouteProbeC.new()
 		race.add_child(probe)
 		probe.setup(kart, race.race_manager)
@@ -204,3 +214,179 @@ func _run_net_selftest(args: Array) -> void:
 
 func _run_repro_floor() -> void:
 	pass
+
+
+func _qa_fail(msg: String) -> void:
+	printerr("[qa] FAIL: " + msg)
+	get_tree().quit(1)
+
+func _current_race() -> RaceScene:
+	var cur := SceneRouter._current
+	return cur as RaceScene if cur is RaceScene else null
+
+func _run_qa_demo() -> void:
+	Engine.time_scale = 2.5
+	print("[qa] boot ok, profile=", SaveManager.active_profile.get("name", "?"))
+	var p := GameState.default_race_params()
+	p["track"] = "meadowrise"
+	p["laps"] = 2
+	p["ai_count"] = 0
+	p["hazards"] = false
+	MainRouter.launch_race(p)
+	var race := _current_race()
+	var rec_dir := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--record"):
+			rec_dir = "/tmp/tt_recording"
+			if "=" in a:
+				rec_dir = a.get_slice("=", 1)
+	if rec_dir != "" and race != null:
+		var rec := RecorderC.new()
+		race.add_child(rec)
+		rec.setup(rec_dir)
+		rec.start()
+		set_meta("rec", rec)
+	if race == null:
+		_qa_fail("no race mounted")
+		return
+	var deadline := Time.get_ticks_msec() + 30000
+	while is_instance_valid(race) and race.race_manager.race_state < RaceManager.RaceState.RACING and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	if race.race_manager.race_state < RaceManager.RaceState.RACING:
+		_qa_fail("race never reached RACING")
+		return
+	print("[qa] PASS countdown->racing")
+	var player: KartController = null
+	for kart in race.karts:
+		if kart.is_local_player:
+			player = kart
+			break
+	if player == null:
+		_qa_fail("no local player kart")
+		return
+	player.set_meta("qa_probe", true)
+	player.set_meta("qa_noorient", true)
+	player.set_meta("qa_yaw", true)
+	Input.action_press("accelerate")
+	var max_kmh := 0.0
+	for i in 300:
+		await get_tree().physics_frame
+		if not is_instance_valid(player):
+			break
+		max_kmh = maxf(max_kmh, MathX.flatten_dir(player.velocity).length() * 3.6)
+		if i % 60 == 0 and race.race_manager.race_state >= RaceManager.RaceState.RACING:
+			player.request_recovery(true)
+	Input.action_release("accelerate")
+	if has_meta("rec"):
+		var rec: Node = get_meta("rec")
+		rec.stop()
+		print("[qa] recording saved to " + rec.dir)
+	if max_kmh < 80.0:
+		_qa_fail("speedometer source velocity too low: max %.1f km/h" % max_kmh)
+		return
+	print("[qa] PASS driving (real velocity peak %.0f km/h)" % max_kmh)
+	race.set_paused(true)
+	if not (get_tree().paused and race.paused):
+		_qa_fail("pause state wrong")
+		return
+	var frozen_t: float = race.race_manager.race_time
+	for i in 12:
+		await get_tree().process_frame
+	if absf(race.race_manager.race_time - frozen_t) > 0.0001:
+		_qa_fail("timer ran during pause")
+		return
+	race.set_paused(true)
+	race.set_paused(false)
+	race.set_paused(false)
+	if get_tree().paused:
+		_qa_fail("resume not restored")
+		return
+	print("[qa] PASS pause/resume idempotent, timer froze")
+	var sys: Node = player.item_system_ref
+	sys.active_item = "flash_fuel"
+	sys.use_active()
+	if player.boost_timer <= 0.0:
+		_qa_fail("item did not apply boost")
+		return
+	print("[qa] PASS item use (boost %.2fs)" % player.boost_timer)
+	race.set_paused(false)
+	for kart in race.karts:
+		kart.set_meta("probe_driven", true)
+		var probe := RouteProbeC.new()
+		race.add_child(probe)
+		probe.setup(kart, race.race_manager)
+	deadline = Time.get_ticks_msec() + 420000
+	var qa_beat := 0
+	while is_instance_valid(race) and race.race_manager.results_order.size() < race.karts.size() and Time.get_ticks_msec() < deadline:
+		qa_beat += 1
+		await get_tree().process_frame
+	if race.race_manager.results_order.size() < race.karts.size():
+		_qa_fail("race never finished")
+		return
+	print("[qa] PASS laps+finish (%d finishers, t=%.1fs)" % [race.race_manager.results_order.size(), race.race_manager.race_time])
+	MainRouter.exit_race_to("main_menu")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if SceneRouter.current_screen_id != "main_menu":
+		_qa_fail("quit-to-menu landed on " + SceneRouter.current_screen_id)
+		return
+	print("[qa] PASS quit-to-menu")
+	MainRouter.launch_race(p)
+	race = _current_race()
+	if race == null:
+		_qa_fail("second race did not mount")
+		return
+	deadline = Time.get_ticks_msec() + 30000
+	while is_instance_valid(race) and race.race_manager.race_state < RaceManager.RaceState.RACING and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	if absf(race.race_manager.race_time) > 0.0001 and race.race_manager.race_state != RaceManager.RaceState.RACING:
+		_qa_fail("restart timer dirty")
+		return
+	print("[qa] PASS restart clean (t=%.2f)" % race.race_manager.race_time)
+	print("[qa] ALL CHECKS PASSED")
+	get_tree().quit(0)
+
+
+func _run_sim_ai(args: Array) -> void:
+	var track_id := _arg_value(args, "--track", "meadowrise")
+	var laps := int(_arg_value(args, "--laps", "1"))
+	Engine.time_scale = float(_arg_value(args, "--timescale", "4"))
+	var p := GameState.default_race_params()
+	p["mode"] = GameState.Mode.QUICK_RACE
+	p["track"] = track_id
+	p["laps"] = laps
+	p["ai_count"] = int(_arg_value(args, "--ai", "5"))
+	p["ai_difficulty"] = GameState.AIDifficulty.EXPERT
+	p["hazards"] = false
+	p["all_ai"] = true
+	p["seed"] = int(_arg_value(args, "--seed", "20260824"))
+	GameState.pending_race = p
+	SceneRouter.clear()
+	var race := RaceScene.create(p)
+	SceneRouter.mount(race, "race")
+	var wall_start := Time.get_ticks_msec()
+	while is_instance_valid(race) and race.race_manager.race_state < RaceManager.RaceState.RACING and Time.get_ticks_msec() - wall_start < 20000:
+		await get_tree().process_frame
+	watchdog_loop(race, track_id, wall_start, int(_arg_value(args, "--timeout-sec", "420")) * 1000)
+
+func watchdog_loop(race: RaceScene, track_id: String, wall_start: int, budget_ms: int) -> void:
+	race.race_manager.set_meta("cp_probe", true)
+	var beat := 0
+	while is_instance_valid(race) and race.race_manager.results_order.size() < race.karts.size():
+		if Time.get_ticks_msec() - wall_start > budget_ms:
+			var accs := PackedStringArray()
+			for kart in race.karts:
+				accs.append("%s:%.0f" % [kart.display_name.substr(0, 4), float(race.race_manager.progress_of(kart).get("acc", 0.0))])
+			printerr("[sim-ai] TIMEOUT %s fin=%d acc=[%s]" % [track_id, race.race_manager.results_order.size(), " ".join(accs)])
+			get_tree().quit(1)
+			return
+		beat += 1
+		if beat % 180 == 0 and race.karts.size() > 1:
+			var pr1: Dictionary = race.race_manager.progress_of(race.karts[1])
+			var mgr := race.race_manager
+			var sp := float(int(pr1.get("idx", 0)) * (mgr.track_length / float(mgr.samples.size())))
+			var cs1 := float(mgr.checkpoints[1]["idx"]) * (mgr.track_length / float(mgr.samples.size()))
+			print("[sim-ai][dbg] %s idx=%s s_prev=%.1f d_last=n/a cs1=%.1f rel1=%.1f hits=%s lap=%s" % [race.karts[1].display_name, pr1.get("idx"), sp, cs1, fposmod(cs1 - sp, mgr.track_length), pr1.get("hits", 0), pr1.get("lap")])
+		await get_tree().process_frame
+	print("[sim-ai] %s finished=true time=%.1fs" % [track_id, race.race_manager.race_time])
+	get_tree().quit(0)

@@ -77,6 +77,7 @@ var item_system_ref: Node = null
 var _engine_pitch_target := 1.0
 var _prev_velocity := Vector3.ZERO
 var _vy_auth_until := 0
+var heading_yaw := 0.0
 var race_manager: Node = null
 
 const TIERS := [{"name": "Spark", "time": 0.85, "dur": 0.8, "power": 1.18}, {"name": "Surge", "time": 2.0, "dur": 1.3, "power": 1.26}, {"name": "Overcharge", "time": 3.6, "dur": 2.0, "power": 1.36}]
@@ -136,6 +137,8 @@ func apply_assists() -> Dictionary:
 func _physics_process(delta: float) -> void:
 	if is_remote:
 		return
+	if is_local_player and sm.current_id != S.REMOTE:
+		input_state = InputManager.read_device(device_id)
 	_stabilize_if_broken()
 	if velocity.y > 0.55 and Time.get_ticks_msec() > _vy_auth_until:
 		velocity.y = 0.0
@@ -186,8 +189,11 @@ func _stabilize_if_broken() -> void:
 	if not velocity.is_finite():
 		velocity = Vector3.ZERO
 	var b := global_transform.basis
-	if not (b.x.is_finite() and b.y.is_finite() and b.z.is_finite()) or absf(b.determinant()) < 0.2:
-		global_transform.basis = Basis(Vector3.UP, rotation.y)
+	if not (b.x.is_finite() and b.y.is_finite() and b.z.is_finite()) or absf(b.determinant()) < 0.2 or b.determinant() < 0.0:
+		rotation.y = heading_yaw
+		global_transform.basis = Basis(Vector3.UP, heading_yaw)
+	elif absf(b.determinant() - 1.0) > 0.01:
+		global_transform.basis = b.orthonormalized()
 
 func _tick_ground(_delta: float) -> void:
 	pass
@@ -249,7 +255,8 @@ func _ray_grounded() -> bool:
 		var q := PhysicsRayQueryParameters3D.create(from + offset, from + offset + (-ground_normal) * 1.35, GameConfig.PHYSICS_LAYER_WORLD)
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
-			ground_normal = hit["normal"] if hit.has("normal") else Vector3.UP
+			var hn: Vector3 = hit["normal"]
+			ground_normal = hn if hn.y > 0.8 else Vector3.UP
 			return true
 	return false
 
@@ -305,11 +312,15 @@ func _drive_physics(delta: float) -> void:
 	var speed_now := planar.length()
 	var steer_falloff := lerpf(1.0, 0.42, clampf(speed_now / maxf(top_speed, 1.0), 0.0, 1.0))
 	var yaw_rate := steer_authority * steer_falloff * float(surface["steer"]) * (1.0 if not sm.current_id == S.DRIFTING else 1.35)
+	var turn := 0.0
 	if speed_now > 0.5 or absf(steer_in) > 0.1:
-		rotate_y(-steer_in * yaw_rate * delta * signf(maxf(planar.dot(flat_fwd), 0.3)))
+		turn += steer_in * yaw_rate * delta * signf(maxf(planar.dot(flat_fwd), 0.3))
 	if sm.current_id == S.DRIFTING:
 		var drift_bias := drift_dir * (1.4 - clampf(drift_stability / 10.0, 0.0, 1.0) * 0.5)
-		rotate_y(-drift_bias * yaw_rate * 0.55 * delta)
+		turn += drift_bias * yaw_rate * 0.55 * delta
+	heading_yaw = wrapf(heading_yaw - turn, -PI, PI)
+	flat_fwd = Vector3(-sin(heading_yaw), 0.0, -cos(heading_yaw))
+	if sm.current_id == S.DRIFTING:
 		var slide := right * lateral_vel
 		planar += slide.normalized() * minf(slide.length() * 0.4, 4.0) * delta
 		_drift_energy_tick(delta, speed_now, eff_top, steer_in)
@@ -418,7 +429,7 @@ func _tick_boost(delta: float) -> void:
 func _air_physics(delta: float, stunned: bool = false) -> void:
 	var inp := apply_assists()
 	var steer_in := 0.0 if stunned else float(inp.get("steer", 0.0))
-	rotate_y(-steer_in * 0.9 * delta)
+	heading_yaw = wrapf(heading_yaw + steer_in * 0.9 * delta, -PI, PI)
 	var planar := MathX.flatten_dir(velocity)
 	var flat_fwd_raw := MathX.flatten_dir(-global_transform.basis.z)
 	var flat_fwd := flat_fwd_raw.normalized() if flat_fwd_raw.length_squared() > 0.0001 else Vector3.FORWARD
@@ -538,6 +549,10 @@ func _enter_recover(_args: Dictionary = {}) -> void:
 	if rm != null and rm.has_method("get_recovery_transform"):
 		var tf: Transform3D = rm.get_recovery_transform(self)
 		global_transform = tf
+		var nf := MathX.flatten_dir(-tf.basis.z)
+		if nf.length_squared() > 0.001:
+			set_heading_from_tangent(nf)
+			rotation.y = heading_yaw
 		velocity = Vector3.ZERO
 	invuln_timer = 2.0
 	stun_timer = 0.0
@@ -555,35 +570,31 @@ func grant_shield() -> void:
 	shield_charges = maxi(shield_charges + 1, 1)
 
 func _update_orientation(delta: float) -> void:
+	if get_meta("qa_noorient", false):
+		return
 	var target_normal := Vector3.UP if not grounded else ground_normal
 	if current_surface == "magnetic_wall" and wall_drive_timer > 0.0:
-		target_normal = -global_transform.basis.x.normalized() * wall_drive_side
+		target_normal = (-global_transform.basis.x.normalized() * wall_drive_side) if wall_drive_side != 0.0 else Vector3.UP
 	if not target_normal.is_normalized():
 		target_normal = Vector3.UP
-	var cur_q := global_transform.basis.orthonormalized().get_rotation_quaternion()
-	var fwd := -global_transform.basis.z
-	var flat := MathX.flatten_dir(fwd)
-	if not fwd.is_finite() or flat.length_squared() < 0.0004:
-		flat = Vector3.FORWARD
-	else:
-		flat = flat.normalized()
+	var flat := Vector3(-sin(heading_yaw), 0.0, -cos(heading_yaw))
 	var right := target_normal.cross(flat)
 	while right.length_squared() < 0.01:
 		target_normal = (target_normal + Vector3.RIGHT * 0.05).normalized()
 		right = target_normal.cross(flat)
 	right = right.normalized()
-	var real_fwd := right.cross(target_normal)
-	if real_fwd.length_squared() < 0.0001:
+	var real_fwd := right.cross(target_normal).normalized()
+	global_transform.basis = Basis(right, target_normal, real_fwd)
+
+func set_heading_from_tangent(t: Vector3) -> void:
+	var f := MathX.flatten_dir(t)
+	if f.length_squared() < 0.001:
 		return
-	real_fwd = real_fwd.normalized()
-	var tgt_q := Basis(right, target_normal, real_fwd).get_rotation_quaternion()
-	var t := clampf(delta * 9.0, 0.0, 1.0)
-	var blended := Basis(cur_q.slerp(tgt_q, t).normalized()).orthonormalized()
-	var cur_b := global_transform.basis
-	if not (cur_b.y.dot(blended.y) > 0.99995 and cur_b.z.dot(blended.z) > 0.99995):
-		global_transform.basis = blended
+	f = f.normalized()
+	heading_yaw = atan2(-f.x, -f.z)
 
-
+func flat_forward() -> Vector3:
+	return Vector3(-sin(heading_yaw), 0.0, -cos(heading_yaw))
 
 func _update_audio(delta: float) -> void:
 	if engine_voice == null:

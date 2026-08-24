@@ -68,6 +68,14 @@ scripts/simulate_races.sh aurora eclipse_relay
 python3 tools/audio_generator/generate_audio.py --out art/generated/audio
 ```
 
+## Runtime QA & evidence
+
+```bash
+godot --headless --path . ++ --autoplay-demo   # scripted full race lifecycle check
+godot --path . ++ --autoplay-demo --record     # windowed run + video/audio capture
+```
+Latest recorded gameplay: `docs/evidence/gameplay_recorded.mp4`.
+
 ## Documentation
 
 | Doc | Contents |

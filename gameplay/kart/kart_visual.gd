@@ -80,8 +80,18 @@ func _build_body(s: Vector3, main: Color, secondary: Color, accent: Color) -> vo
 	var width := 1.5 if chassis_class == "light" else 1.65
 	_box(body_root, Vector3(width * s.x, 0.42, length * s.z), Vector3(0, 0.45, 0), _mat(main, 0.35, 0.5), "chassis")
 	_box(body_root, Vector3(width * s.x * 0.72, 0.34, length * s.z * 0.5), Vector3(0, 0.78, -0.25 * s.z), _mat(secondary, 0.4, 0.3), "cowl")
-	_box(body_root, Vector3(width * s.x * 0.5, 0.18, 0.5), Vector3(0, 0.62, length * s.z * 0.48), _mat(accent, 0.5, 0.2), "bumper")
-	_cyl(body_root, 0.09, 0.5, Vector3(width * s.x * 0.32, 0.52, length * s.z * 0.52), _mat(accent, 0.3, 0.8))
+	_box(body_root, Vector3(width * s.x * 0.5, 0.18, 0.5), Vector3(0, 0.62, -length * s.z * 0.48), _mat(accent, 0.5, 0.2), "bumper")
+	for ex in [-0.18, 0.18]:
+		var pipe := CylinderMesh.new()
+		pipe.top_radius = 0.06
+		pipe.bottom_radius = 0.07
+		pipe.height = 0.3
+		var pipe_mi := MeshInstance3D.new()
+		pipe_mi.mesh = pipe
+		pipe_mi.material_override = _mat(Color("#3a3f47"), 0.35, 0.85)
+		pipe_mi.position = Vector3(ex, 0.5, length * s.z * 0.52)
+		pipe_mi.rotation_degrees = Vector3(90, 0, 0)
+		body_root.add_child(pipe_mi)
 	for side in [-1, 1]:
 		_box(body_root, Vector3(0.12, 0.14, length * s.z * 0.7), Vector3(side * width * s.x * 0.52, 0.5, 0), _mat(secondary, 0.5, 0.2))
 
@@ -130,8 +140,8 @@ func _build_driver(racer: Dictionary) -> void:
 		var arm_mi := MeshInstance3D.new()
 		arm_mi.mesh = arm
 		arm_mi.material_override = _mat(body_color.darkened(0.15), 0.7)
-		arm_mi.position = Vector3(side * 0.26, 1.08, -0.12)
-		arm_mi.rotation_degrees = Vector3(-52.0, 0.0, side * 8.0)
+		arm_mi.position = Vector3(side * 0.26, 1.08, -0.14)
+		arm_mi.rotation_degrees = Vector3(48.0, 0.0, side * -8.0)
 		driver.add_child(arm_mi)
 		var hand := SphereMesh.new()
 		hand.radius = 0.075
@@ -139,7 +149,7 @@ func _build_driver(racer: Dictionary) -> void:
 		var hand_mi := MeshInstance3D.new()
 		hand_mi.mesh = hand
 		hand_mi.material_override = _mat(skin, 0.6)
-		hand_mi.position = Vector3(side * 0.17, 1.02, 0.14)
+		hand_mi.position = Vector3(side * 0.17, 1.04, -0.32)
 		driver.add_child(hand_mi)
 	for side in [-1.0, 1.0]:
 		var leg := CapsuleMesh.new()
@@ -148,7 +158,7 @@ func _build_driver(racer: Dictionary) -> void:
 		var leg_mi := MeshInstance3D.new()
 		leg_mi.mesh = leg
 		leg_mi.material_override = _mat(body_color.darkened(0.35), 0.75)
-		leg_mi.position = Vector3(side * 0.16, 0.62, 0.05)
+		leg_mi.position = Vector3(side * 0.16, 0.62, -0.08)
 		leg_mi.rotation_degrees = Vector3(-78.0, 0.0, 0.0)
 		driver.add_child(leg_mi)
 	var wheel := CylinderMesh.new()
@@ -158,7 +168,7 @@ func _build_driver(racer: Dictionary) -> void:
 	var wheel_mi := MeshInstance3D.new()
 	wheel_mi.mesh = wheel
 	wheel_mi.material_override = _mat(Color("#20242c"), 0.4)
-	wheel_mi.position = Vector3(0, 1.06, 0.18)
+	wheel_mi.position = Vector3(0, 1.06, -0.36)
 	wheel_mi.rotation_degrees = Vector3(0, 0, 90)
 	driver.add_child(wheel_mi)
 	var visor := BoxMesh.new()
@@ -239,18 +249,18 @@ func _attach_front(accent: Color) -> void:
 	match front_id:
 		"f_bullbar":
 			for s in [-0.5, 0.0, 0.5]:
-				_cyl(front_node, 0.05, 0.7, Vector3(s, 0.55, 1.25), _mat(Color("#5a6069"), 0.4, 0.8), true)
+				_cyl(front_node, 0.05, 0.7, Vector3(s, 0.55, -1.25), _mat(Color("#5a6069"), 0.4, 0.8), true)
 		"f_aero_blade":
-			_prism(front_node, Vector3(1.4, 0.05, 0.4), Vector3(0, 0.35, 1.2), _mat(accent))
+			_prism(front_node, Vector3(1.4, 0.05, 0.4), Vector3(0, 0.35, -1.2), _mat(accent))
 		"f_plow":
-			_prism(front_node, Vector3(1.3, 0.4, 0.5), Vector3(0, 0.4, 1.2), _mat(Color("#d4ac0d"), 0.5, 0.3))
+			_prism(front_node, Vector3(1.3, 0.4, 0.5), Vector3(0, 0.4, -1.2), _mat(Color("#d4ac0d"), 0.5, 0.3))
 		"f_scanner_pod":
 			var dome := SphereMesh.new(); dome.radius = 0.16; dome.height = 0.32
-			var dm := MeshInstance3D.new(); dm.mesh = dome; dm.position = Vector3(0.4, 0.75, 0.9); dm.material_override = _emissive(Color("#7ae582"))
+			var dm := MeshInstance3D.new(); dm.mesh = dome; dm.position = Vector3(0.4, 0.75, -0.9); dm.material_override = _emissive(Color("#7ae582"))
 			front_node.add_child(dm)
 		"f_boost_fins":
 			for s in [-1.0, 1.0]:
-				_prism(front_node, Vector3(0.06, 0.2, 0.45), Vector3(s * 0.6, 0.5, 1.15), _mat(accent))
+				_prism(front_node, Vector3(0.06, 0.2, 0.45), Vector3(s * 0.6, 0.5, -1.15), _mat(accent))
 
 func _attach_decal() -> void:
 	decal_quad = MeshInstance3D.new()
@@ -273,7 +283,7 @@ func _build_lights() -> void:
 	for z in [1.15]:
 		for x in [-0.45, 0.45]:
 			var l := OmniLight3D.new()
-			l.position = Vector3(x, 0.55, z)
+			l.position = Vector3(x, 0.55, -z)
 			l.light_color = Color("#fff3c4")
 			l.omni_range = 9.0
 			l.visible = theme_night
@@ -281,7 +291,7 @@ func _build_lights() -> void:
 			add_child(l)
 			headlights.append(l)
 	var rear := OmniLight3D.new()
-	rear.position = Vector3(0, 0.6, -1.2)
+	rear.position = Vector3(0, 0.6, 1.2)
 	rear.light_color = Color("#ff4040")
 	rear.omni_range = 4.0
 	rear.visible = theme_night
@@ -315,7 +325,7 @@ func _build_trail() -> void:
 	trail_particles.mesh = BoxMesh.new()
 	(trail_particles.mesh as BoxMesh).size = Vector3.ONE * 0.12
 	(trail_particles.mesh as BoxMesh).material = tm
-	trail_particles.position = Vector3(0, 0.4, -1.1)
+	trail_particles.position = Vector3(0, 0.4, 1.15)
 	add_child(trail_particles)
 
 func set_trail_color(c: Color) -> void:

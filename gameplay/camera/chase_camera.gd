@@ -6,8 +6,8 @@ var spring_arm: SpringArm3D
 var cam: Camera3D
 var look_back := false
 var shake_amount := 0.0
-var distance := 6.2
-var height := 2.4
+var distance := 7.0
+var height := 2.6
 var fov_base := 72.0
 var spectator := false
 var _yaw := 0.0
@@ -23,12 +23,12 @@ func _ready() -> void:
 	cam.far = 900.0
 	spring_arm.add_child(cam)
 	spring_arm.position = Vector3(0, height, 0)
-	spring_arm.rotation_degrees.x = -14.0
+	spring_arm.rotation_degrees = Vector3(-14.0, 180.0, 0.0)
 
 func set_target(p_target: Node3D) -> void:
 	target = p_target as KartController
 	if target != null:
-		_yaw = target.rotation.y
+		_yaw = target.heading_yaw
 
 func make_current() -> void:
 	if cam != null:
@@ -55,7 +55,7 @@ func _process(delta: float) -> void:
 	else:
 		spring_arm.position = Vector3(0, height, 0)
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, distance * lerp(1.0, aspect_factor, 0.6) + speed_ratio * 1.4, clampf(delta * 3.0, 0.0, 1.0))
-	var kart_yaw := target.rotation.y
+	var kart_yaw: float = target.heading_yaw if target is KartController else target.rotation.y
 	if look_back:
 		kart_yaw += PI
 	_yaw = MathX.lerp_angle_shortest(_yaw, kart_yaw, clampf(delta * 5.5, 0.0, 1.0))
@@ -72,5 +72,5 @@ func finish_cinematic() -> void:
 func snap_to_target() -> void:
 	if target != null and is_instance_valid(target):
 		global_position = target.global_position
-		_yaw = target.rotation.y
+		_yaw = target.heading_yaw
 		rotation.y = _yaw

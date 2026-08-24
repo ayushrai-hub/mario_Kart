@@ -51,6 +51,18 @@ func _ready() -> void:
 	item_world.setup(race_manager)
 	race_manager.item_world = item_world
 	_spawn_karts()
+	for kart in karts:
+		if not is_instance_valid(kart):
+			continue
+		var n := builder.samples.size()
+		var s_idx := MathX.wrap_index(int(race_manager._nearest_index_windowed(kart.global_position, 0)), n)
+		var T := MathX.flatten_dir(builder.tangents[s_idx])
+		if T.length_squared() > 0.001:
+			T = T.normalized()
+			kart.rotation.y = atan2(-T.x, -T.z)
+		if OS.has_environment("TT_YAW_DEBUG"):
+			var f2: Vector3 = -kart.global_transform.basis.z
+			print("[snap] %s idx=%d T=%s yaw=%.2f fwd_after=%s" % [kart.display_name, s_idx, str(T.snapped(Vector3.ONE * 0.01)), kart.rotation.y, str(MathX.flatten_dir(f2).normalized().snapped(Vector3.ONE * 0.01))])
 	race_manager.register_karts(karts)
 	_setup_cameras_and_huds()
 	_connect_track_interactions()
