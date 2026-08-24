@@ -49,6 +49,7 @@ var clash_sector_size := 4
 var clash_eliminate_count := 1
 var _last_elimination_checkpoint := -1
 var _rank_accum := 0.0
+var road_min_y := -20.0
 
 func configure(p_params: Dictionary, built: Dictionary) -> void:
 	params = p_params
@@ -64,6 +65,9 @@ func configure(p_params: Dictionary, built: Dictionary) -> void:
 	gates = built["gates"]
 	total_laps = int(params.get("laps", 3))
 	rng.seed = int(params.get("seed", 12345))
+	road_min_y = samples[0].y
+	for smp in samples:
+		road_min_y = minf(road_min_y, smp.y)
 	if int(params.get("mode", 0)) == GameState.Mode.CHECKPOINT_CLASH:
 		elimination_thresholds = [0.25, 0.5, 0.75]
 
@@ -304,23 +308,38 @@ func _offtrack_watchdog() -> void:
 		var idx := MathX.wrap_index(int(prog.get("idx", 0)), n)
 		var dist_to_road: float = kart.global_position.distance_to(samples[idx])
 		var limit := widths[idx] * 2.6 + 6.0
-		if kart.global_position.y < -14.0 or dist_to_road > limit:
-			_recovery_cooldowns[id] = Time.get_ticks_msec() + 2000
-			kart.request_recovery(true)
+		var below_road: bool = kart.global_position.y < road_min_y - 18.0
+		if below_road:
+			_recovery_cooldowns[id] = 0
+		if below_road or dist_to_road > limit:
+			force_recover(kart)
+
+func force_recover(kart: KartController) -> void:
+	var id: int = kart.get_instance_id()
+	if Time.get_ticks_msec() < int(_recovery_cooldowns.get(id, 0)):
+		return
+	_recovery_cooldowns[id] = Time.get_ticks_msec() + 2000
+	var tf := get_recovery_transform(kart)
+	kart.global_transform = tf
+	var nf := MathX.flatten_dir(-tf.basis.z)
+	if nf.length_squared() > 0.001:
+		kart.set_heading_from_tangent(nf)
+		kart.rotation.y = kart.heading_yaw
+	kart.velocity = Vector3.ZERO
+	kart.grounded = false
+	kart.air_time = 0.0
+	kart.invuln_timer = 2.0
+	kart.stun_timer = 0.0
+	kart.sm.transition(KartController.S.GROUNDED)
 
 func get_recovery_transform(kart: KartController) -> Transform3D:
 	var prog := progress_of(kart)
-	var cp_i := int(prog.get("cp_next", 1)) - 1
-	cp_i = clampi(cp_i, 0, checkpoints.size() - 1)
-	var cptf: Transform3D = checkpoints[cp_i]["transform"]
-	var out := cptf
+	var cp_i := clampi(int(prog.get("cp_next", 1)) - 1, 0, checkpoints.size() - 1)
+	var out: Transform3D = checkpoints[cp_i]["transform"]
 	var row := kart.kart_index / 2
-	var col := kart.kart_index % 2
-	out.origin += cptf.basis.z * (-(2.8 + 3.4 * float(row)))
-	out.origin += cptf.basis.x * (1.9 if col == 0 else -1.9)
+	out.origin += out.basis.z * (-(2.8 + 3.4 * float(row)))
 	out.origin += Vector3.UP * 0.7
 	return out
-
 
 func request_item_use(kart: KartController, item_id: String) -> bool:
 	if not is_authority:

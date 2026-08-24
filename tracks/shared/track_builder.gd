@@ -70,6 +70,7 @@ func build(p_def: TrackDef) -> Dictionary:
 	_build_guidance()
 	_build_curbs()
 	_build_edge_lines()
+	_build_catcher_floor()
 	if OS.has_environment("TT_ROAD_DEBUG"):
 		var n2 := samples.size()
 		var bad_quads := 0
@@ -86,6 +87,18 @@ func build(p_def: TrackDef) -> Dictionary:
 			if n1.dot(frames[qi].y) < 0.0 or n2b.dot(frames[qi].y) < 0.0:
 				bad_quads += 1
 		print("[roadgeo] %s total_inverted=%d" % [def.id, bad_quads])
+		if OS.has_environment("TT_QUAD_DEBUG"):
+			for qi2 in range(0, 6):
+				var qj2 := (qi2 + 1) % n2
+				var fri: Vector3 = frames[qi2].x
+				var frj: Vector3 = frames[qj2].x
+				var li3: Vector3 = samples[qi2] - fri * widths[qi2]
+				var ri3: Vector3 = samples[qi2] + fri * widths[qi2]
+				var lj3: Vector3 = samples[qj2] - frj * widths[qj2]
+				var rj3: Vector3 = samples[qj2] + frj * widths[qj2]
+				var a1 := (ri3 - li3).cross(lj3 - li3).length() * 0.5
+				var a2 := (rj3 - ri3).cross(lj3 - ri3).length() * 0.5
+				print("[quad] i=%d area1=%.3f area2=%.3f right_i=%s tan_i=%s" % [qi2, a1, a2, str(fri.snapped(Vector3.ONE * 0.01)), str(tangents[qi2].snapped(Vector3.ONE * 0.01))])
 	if OS.has_environment("TT_ROAD_DEBUG") and root.is_inside_tree():
 		var space3: PhysicsDirectSpaceState3D = root.get_world_3d().direct_space_state
 		var n2: int = samples.size()
@@ -127,6 +140,29 @@ func position_at_t(t_norm: float) -> Vector3:
 
 func _surface_for_index(i: int) -> String:
 	return def.sample_surface_at(float(i) / float(samples.size()))
+
+func _build_catcher_floor() -> void:
+	var min_y := samples[0].y
+	var max_x := samples[0].x
+	var min_x := samples[0].x
+	var max_z := samples[0].z
+	var min_z := samples[0].z
+	for smp in samples:
+		min_y = minf(min_y, smp.y)
+		max_x = maxf(max_x, smp.x)
+		min_x = minf(min_x, smp.x)
+		max_z = maxf(max_z, smp.z)
+		min_z = minf(min_z, smp.z)
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "CatcherFloor"
+	floor_body.collision_layer = GameConfig.PHYSICS_LAYER_WORLD
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(max_x - min_x + 220.0, 1.0, max_z - min_z + 220.0)
+	cs.shape = box
+	floor_body.add_child(cs)
+	floor_body.position = Vector3((max_x + min_x) * 0.5, min_y - 26.0, (max_z + min_z) * 0.5)
+	root.add_child(floor_body)
 
 static func tri(st: SurfaceTool, c: Color, n: Vector3, uv: Vector2, pos: Vector3) -> void:
 	st.set_color(c)
@@ -183,6 +219,12 @@ func _build_road_mesh() -> void:
 		tri(st, col_j, frames[j].y, Vector2(1, float(j) * 0.25), rj)
 		tri(st, col_j, frames[j].y, Vector2(0, float(j) * 0.25), lj)
 	var mesh := st.commit()
+	if OS.has_environment("TT_QUAD_DEBUG"):
+		var shape_faces := PackedVector3Array()
+		for arr in mesh.surface_get_arrays(0):
+			pass
+		var verts: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		print("[shape] road verts=%d tris=%d expected=%d" % [verts.size(), verts.size() / 3, n * 2])
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = body_mat
@@ -483,7 +525,10 @@ func _build_tunnel(t: float, len_t: float) -> void:
 		arch.rotation_degrees.x = 90
 		arch.material_override = _theme_mat(Color(0.42, 0.38, 0.36))
 		arch.position = samples[idx] + frames[idx].y * 0.4
-		arch.look_at(samples[MathX.wrap_index(idx + 1, samples.size())], frames[idx].y)
+		var tdir := samples[MathX.wrap_index(idx + 1, samples.size())] - samples[idx]
+		if tdir.length_squared() > 0.001:
+			var tflat := MathX.flatten_dir(tdir).normalized()
+			arch.transform.basis = Basis(Vector3.UP, atan2(-tflat.x, -tflat.z))
 		root.add_child(arch)
 
 func _build_water_zone(t: float, len_t: float) -> void:

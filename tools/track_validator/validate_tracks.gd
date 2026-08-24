@@ -100,7 +100,31 @@ func validate_one(def) -> void:
 		ok("%s: surface zones valid" % id)
 	else:
 		fail("%s: unknown surface id in zones" % id)
-	built["root"].free()
+	var holes := 0
+	var first_holes: Array[String] = []
+	root.add_child(built["root"])
+	await physics_frame
+	var space3: PhysicsDirectSpaceState3D = (built["root"] as Node3D).get_world_3d().direct_space_state
+	var ns := (built["samples"] as PackedVector3Array).size()
+	for hi in ns:
+		var hidx := MathX.wrap_index(hi, ns)
+		var lateral_nudge: Vector3 = (built["frames"] as Array)[hidx].x * 0.3
+		var hfrom: Vector3 = (built["samples"] as PackedVector3Array)[hidx] + Vector3.UP * 1.5 + lateral_nudge
+		var hq := PhysicsRayQueryParameters3D.create(hfrom, hfrom - Vector3.UP * 5.0, GameConfig.PHYSICS_LAYER_WORLD)
+		if space3.intersect_ray(hq).is_empty():
+			holes += 1
+			if first_holes.size() < 5:
+				first_holes.append(str(hidx))
+			holes += 1
+			if first_holes.size() < 5:
+				first_holes.append(str(hidx))
+	if holes == 0:
+		ok("%s: road surface continuous (%d samples ray-tested)" % [id, ns])
+	else:
+		fail("%s: %d/%d road samples have NO collision below (holes near idx %s)" % [id, holes, ns, " ".join(first_holes)])
+	await physics_frame
+	(built["root"] as Node).queue_free()
+	await physics_frame
 
 func validate_arenas() -> void:
 	var lib := load("res://data/defs/track_library.gd")

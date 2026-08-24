@@ -87,17 +87,26 @@ func _steer_frame(delta: float) -> void:
 		raw_steer *= -0.55
 	_emit_steer(raw_steer)
 
+	var surface_grip: float = SurfaceDB.get_surface(race_manager.surface_at_index(idx)).get("grip", 1.0)
+	var grip_factor: float = clampf(sqrt(surface_grip), 0.55, 1.05)
+	var look_samples := clampi(int(spd * 2.2 / race_manager.SAMPLE_SPACING_AI), 10, 70)
 	var turn := 0.0
-	for ahead in [8, 16, 28]:
+	var turn_dist := 0
+	for ahead in range(6, look_samples + 6, 6):
 		var ta := race_manager.tangents[MathX.wrap_index(idx + ahead, n)]
 		var tb := race_manager.tangents[MathX.wrap_index(idx + ahead + 5, n)]
-		turn = maxf(turn, ta.angle_to(tb))
-	var target_frac := clampf(1.12 - turn * 1.5, 0.45, 1.0) * target_speed_margin
+		var a := ta.angle_to(tb)
+		if a > turn:
+			turn = a
+			turn_dist = ahead
+	var corner_urgency := clampf(1.0 - float(turn_dist) / float(look_samples + 6), 0.0, 1.0)
+	var target_frac := clampf(1.15 - turn * (2.2 + corner_urgency * 1.4), 0.3, 1.0) * target_speed_margin * grip_factor
+	target_frac = clampf(target_frac, 0.3, 1.0)
 	var throttle := target_frac
 	var brake := 0.0
-	if spd > kart.top_speed * target_frac * 1.18:
-		brake = 0.55
-		throttle = 0.1
+	if spd > kart.top_speed * target_frac * 1.06:
+		brake = clampf((spd / maxf(kart.top_speed * target_frac, 1.0) - 1.0) * 2.2, 0.35, 0.85)
+		throttle = 0.0
 	if absf(alpha) > 0.85 and spd > kart.top_speed * 0.5:
 		brake = maxf(brake, 0.4)
 		throttle = 0.2
@@ -188,7 +197,10 @@ func _update_stuck(delta: float) -> void:
 	if moved < 2.0 and kart.sm.current_id != KartController.S.RECOVERING:
 		_stuck_timer += delta
 		if _stuck_timer > 3.0:
-			kart.request_recovery(true)
+			if race_manager.has_method("force_recover"):
+				race_manager.force_recover(kart)
+			else:
+				kart.request_recovery(true)
 			_stuck_timer = 0.0
 	else:
 		_stuck_timer = maxf(_stuck_timer - delta, 0.0)

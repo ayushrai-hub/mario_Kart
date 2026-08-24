@@ -25,6 +25,8 @@ func _ready() -> void:
 		cli_mode = "repro"
 	elif "--autoplay-demo" in args:
 		cli_mode = "qa"
+	elif "--evidence" in args:
+		cli_mode = "evidence"
 	elif "--sim-ai" in args:
 		cli_mode = "sim_ai"
 	match cli_mode:
@@ -40,6 +42,8 @@ func _ready() -> void:
 			await _run_repro_floor()
 		"qa":
 			await _run_qa_demo()
+		"evidence":
+			await _run_evidence()
 		"sim_ai":
 			await _run_sim_ai(args)
 		_:
@@ -127,6 +131,22 @@ func _run_sim_race(args: Array) -> void:
 	while is_instance_valid(race) and race.race_manager.race_state < RaceManager.RaceState.RACING and Time.get_ticks_msec() - wall_start < 20000:
 		await get_tree().process_frame
 	const_probe_setup(race)
+	if OS.has_environment("TT_HOLE_DEBUG"):
+		await get_tree().physics_frame
+		var hsp: PhysicsDirectSpaceState3D = race.get_viewport().get_world_3d().direct_space_state
+		var hn: int = race.builder.samples.size()
+		var hc := 0
+		var hl := PackedStringArray()
+		for hi in hn:
+			for hoff in [0.0, 2.0, -2.0, 4.0, -4.0, 5.5, -5.5]:
+				var hf: Vector3 = race.builder.frames[hi].x * hoff
+				var hf2: Vector3 = race.builder.samples[hi] + Vector3.UP * 1.5 + hf
+				var hq := PhysicsRayQueryParameters3D.create(hf2, hf2 - Vector3.UP * 5.0, 1)
+				if hsp.intersect_ray(hq).is_empty():
+					hc += 1
+					if hl.size() < 10:
+						hl.append("%d@%.1f" % [hi, hoff])
+		print("[holes] %s bad=%d/%d %s" % [track_id, hc, hn * 5, " ".join(hl)])
 	while is_instance_valid(race) and race.race_manager.results_order.size() < race.karts.size():
 		if float(Time.get_ticks_msec() - wall_start) > watchdog:
 			printerr("[sim] TIMEOUT on %s" % track_id)
@@ -264,7 +284,6 @@ func _run_qa_demo() -> void:
 	if player == null:
 		_qa_fail("no local player kart")
 		return
-	player.set_meta("qa_probe", true)
 	player.set_meta("qa_noorient", true)
 	player.set_meta("qa_yaw", true)
 	Input.action_press("accelerate")
@@ -285,6 +304,7 @@ func _run_qa_demo() -> void:
 		_qa_fail("speedometer source velocity too low: max %.1f km/h" % max_kmh)
 		return
 	print("[qa] PASS driving (real velocity peak %.0f km/h)" % max_kmh)
+	print("[qa] perf: fps=%d frames=%d" % [Engine.get_frames_per_second(), Engine.get_frames_drawn()])
 	race.set_paused(true)
 	if not (get_tree().paused and race.paused):
 		_qa_fail("pause state wrong")
@@ -377,16 +397,62 @@ func watchdog_loop(race: RaceScene, track_id: String, wall_start: int, budget_ms
 			var accs := PackedStringArray()
 			for kart in race.karts:
 				accs.append("%s:%.0f" % [kart.display_name.substr(0, 4), float(race.race_manager.progress_of(kart).get("acc", 0.0))])
-			printerr("[sim-ai] TIMEOUT %s fin=%d acc=[%s]" % [track_id, race.race_manager.results_order.size(), " ".join(accs)])
+			print("[sim-ai] TIMEOUT %s fin=%d acc=[%s]" % [track_id, race.race_manager.results_order.size(), " ".join(accs)])
 			get_tree().quit(1)
 			return
 		beat += 1
-		if beat % 180 == 0 and race.karts.size() > 1:
-			var pr1: Dictionary = race.race_manager.progress_of(race.karts[1])
-			var mgr := race.race_manager
-			var sp := float(int(pr1.get("idx", 0)) * (mgr.track_length / float(mgr.samples.size())))
-			var cs1 := float(mgr.checkpoints[1]["idx"]) * (mgr.track_length / float(mgr.samples.size()))
-			print("[sim-ai][dbg] %s idx=%s s_prev=%.1f d_last=n/a cs1=%.1f rel1=%.1f hits=%s lap=%s" % [race.karts[1].display_name, pr1.get("idx"), sp, cs1, fposmod(cs1 - sp, mgr.track_length), pr1.get("hits", 0), pr1.get("lap")])
 		await get_tree().process_frame
 	print("[sim-ai] %s finished=true time=%.1fs" % [track_id, race.race_manager.race_time])
+	get_tree().quit(0)
+
+
+func _snap(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if img != null:
+		img.save_png(path)
+		print("[evidence] saved " + path)
+
+func _run_evidence() -> void:
+	var dir := "docs/evidence"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var factory := ScreenFactory.new()
+	for pair in [["01_main_menu", "main_menu"], ["02_mode_select", "mode_select"], ["03_garage", "garage"], ["04_track_select", "track_select"], ["05_licences", "licences"], ["06_settings", "settings"]]:
+		var scr: Control = factory.build(pair[1])
+		SceneRouter.mount(scr, pair[1])
+		for i in 30:
+			await get_tree().process_frame
+		await _snap("%s/%s.png" % [dir, pair[0]])
+	var p := GameState.default_race_params()
+	p["track"] = "meadowrise"
+	p["laps"] = 2
+	p["ai_count"] = 5
+	p["hazards"] = false
+	MainRouter.launch_race(p)
+	var race := _current_race()
+	var deadline := Time.get_ticks_msec() + 30000
+	while is_instance_valid(race) and race.race_manager.race_state < RaceManager.RaceState.RACING and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	for kart in race.karts:
+		kart.set_meta("probe_driven", true)
+		var probe := RouteProbeC.new()
+		race.add_child(probe)
+		probe.setup(kart, race.race_manager)
+	var shots := [[2.0, "07_start_grid"], [10.0, "08_normal_driving"], [20.0, "09_corner"], [35.0, "10_mid_race"], [50.0, "11_ai_field"]]
+	var t0 := race.race_manager.race_time
+	for shot in shots:
+		while race.race_manager.race_time - t0 < float(shot[0]) and is_instance_valid(race):
+			await get_tree().process_frame
+		await _snap("%s/%s.png" % [dir, shot[1]])
+	deadline = Time.get_ticks_msec() + 300000
+	while is_instance_valid(race) and race.race_manager.results_order.size() < race.karts.size() and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	for i in 60:
+		await get_tree().process_frame
+	await _snap("%s/12_results.png" % dir)
+	MainRouter.exit_race_to("main_menu")
+	for i in 20:
+		await get_tree().process_frame
+	await _snap("%s/13_back_to_menu.png" % dir)
+	print("[evidence] DONE")
 	get_tree().quit(0)
