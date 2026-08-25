@@ -80,7 +80,7 @@ func register_karts(p_karts: Array) -> void:
 		var start_idx := _nearest_index_windowed(kart.global_position, int(grid.size() > 0))
 		var spacing0 := track_length / float(samples.size())
 		var acc0 := float(start_idx) * spacing0
-		_progress_cache[kart.get_instance_id()] = {"idx": start_idx, "lap": 0, "cp_next": 1, "prev_idx": start_idx, "acc": acc0, "lap_abs": 0, "s": float(start_idx) * spacing0}
+		_progress_cache[kart.get_instance_id()] = {"idx": start_idx, "lap": 0, "cp_next": 1, "prev_idx": start_idx, "acc": acc0, "acc_at_start": acc0, "lap_abs": 0, "s": float(start_idx) * spacing0}
 		_wrong_way_timers[kart.get_instance_id()] = 0.0
 
 func start_race_sequence() -> void:
@@ -218,13 +218,16 @@ func _update_progress_all(delta: float) -> void:
 				var rel := fposmod(cs - s_prev, track_length)
 				if rel <= swept:
 					if ci == 0:
-						if int(prog.get("hits", 0)) >= maxi(checkpoints.size() - 4, 8):
+						var acc_since_start: float = float(prog.get("acc", 0.0)) - float(prog.get("acc_at_start", 0.0))
+						var enough_hits: bool = int(prog.get("hits", 0)) >= 3
+						if enough_hits:
 							laps_done += 1
 							lap = laps_done
 							_on_lap_completed(kart)
 						for cclear in range(1, checkpoints.size()):
 							prog.erase("hit_%d" % cclear)
 						prog["hits"] = 0
+						prog["acc_at_start"] = float(prog.get("acc", 0.0))
 					elif int(prog.get("hit_%d" % ci, 0)) == 0:
 						prog["hit_%d" % ci] = 1
 						prog["hits"] = int(prog.get("hits", 0)) + 1

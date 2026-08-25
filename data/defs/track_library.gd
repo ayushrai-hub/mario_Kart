@@ -90,7 +90,7 @@ static func _meadowrise() -> TrackDef:
 
 static func _copperport() -> TrackDef:
 	var t := _base("copperport", "Copperport Run", "Working harbour bends, container lanes and wet dock metal under the crane line.", "discovery", "harbour", 2)
-	t.points = TrackDef.generated_loop(135.0, 0.2, 4, 202, 2.0)
+	t.points = TrackDef.generated_loop(135.0, 0.18, 4, 202, 2.0)
 	t.base_width = 13.0
 	t.boost_pads = [{"t": 0.08}, {"t": 0.48}, {"t": 0.83}]
 	t.ramps = [{"t": 0.36}]
@@ -108,7 +108,7 @@ static func _copperport() -> TrackDef:
 
 static func _sunstone() -> TrackDef:
 	var t := _base("sunstone", "Sunstone Canyon", "Banked red-stone sweepers, a rock tunnel and a narrow cave shortcut.", "discovery", "canyon", 3)
-	t.points = TrackDef.generated_loop(120.0, 0.24, 5, 303, 7.0)
+	t.points = TrackDef.generated_loop(120.0, 0.18, 4, 303, 4.5)
 	t.base_width = 12.0
 	t.banking = 0.45
 	t.boost_pads = [{"t": 0.26}, {"t": 0.71}]
@@ -142,7 +142,7 @@ static func _neon_junction() -> TrackDef:
 
 static func _glacier() -> TrackDef:
 	var t := _base("glacier", "Glacier Switchback", "Snowy alpine switchbacks, an ice cave and a frozen lake straight.", "adventure", "glacier", 3)
-	t.points = TrackDef.generated_loop(125.0, 0.22, 6, 505, 9.0)
+	t.points = TrackDef.generated_loop(125.0, 0.1, 3, 505, 3.0)
 	t.base_width = 12.5
 	t.boost_pads = [{"t": 0.32}, {"t": 0.69}]
 	t.tunnels = [{"t": 0.25, "len": 0.06}]
@@ -161,7 +161,7 @@ static func _glacier() -> TrackDef:
 
 static func _verdant_vaults() -> TrackDef:
 	var t := _base("verdant_vaults", "Verdant Vaults", "Overgrown ruins, turbine hall and a suspended bridge behind the vine gate.", "adventure", "ruins", 3)
-	t.points = TrackDef.generated_loop(130.0, 0.19, 5, 606, 5.5)
+	t.points = TrackDef.generated_loop(130.0, 0.18, 4, 606, 4.5)
 	t.base_width = 12.0
 	t.boost_pads = [{"t": 0.21}, {"t": 0.58}]
 	t.bridges = [{"t": 0.36, "len": 0.07}]
@@ -176,7 +176,7 @@ static func _verdant_vaults() -> TrackDef:
 
 static func _clockwork_carnival() -> TrackDef:
 	var t := _base("clockwork_carnival", "Clockwork Carnival", "Rotating platforms, spring ramps and the clock tower funhouse.", "adventure", "carnival", 4)
-	t.points = TrackDef.generated_loop(115.0, 0.26, 7, 707, 4.0)
+	t.points = TrackDef.generated_loop(115.0, 0.18, 4, 707, 4.0)
 	t.base_width = 11.5
 	t.boost_pads = [{"t": 0.11}, {"t": 0.44}, {"t": 0.79}]
 	t.ramps = [{"t": 0.23}, {"t": 0.57}, {"t": 0.91}]
@@ -190,7 +190,7 @@ static func _clockwork_carnival() -> TrackDef:
 
 static func _stormwall() -> TrackDef:
 	var t := _base("stormwall", "Stormwall Dam", "Dam crest in a storm: turbine tunnel, spillway crossing and closing barriers.", "adventure", "dam", 4)
-	t.points = TrackDef.generated_loop(140.0, 0.16, 3, 808, 6.5)
+	t.points = TrackDef.generated_loop(140.0, 0.16, 3, 808, 4.5)
 	t.base_width = 12.5
 	t.boost_pads = [{"t": 0.17}, {"t": 0.53}, {"t": 0.85}]
 	t.tunnels = [{"t": 0.29, "len": 0.08}]
@@ -205,7 +205,7 @@ static func _stormwall() -> TrackDef:
 
 static func _emberworks() -> TrackDef:
 	var t := _base("emberworks", "Emberworks Foundry", "Conveyor routes, cooling chamber and a magnetic wall through the smelting hall.", "apex", "foundry", 4)
-	t.points = TrackDef.generated_loop(122.0, 0.21, 6, 909, 4.5)
+	t.points = TrackDef.generated_loop(122.0, 0.18, 4, 909, 4.5)
 	t.base_width = 11.5
 	t.banking = 0.35
 	t.boost_pads = [{"t": 0.14}, {"t": 0.47}, {"t": 0.81}]
@@ -222,7 +222,7 @@ static func _emberworks() -> TrackDef:
 
 static func _cloudspire() -> TrackDef:
 	var t := _base("cloudspire", "Cloudspire Causeway", "Floating research platforms, wind tunnels and a rail-grind between clouds.", "apex", "sky", 5)
-	t.points = TrackDef.generated_loop(118.0, 0.28, 5, 111, 6.0)
+	t.points = TrackDef.generated_loop(118.0, 0.18, 4, 111, 4.5)
 	t.base_width = 11.0
 	t.boost_pads = [{"t": 0.09}, {"t": 0.41}, {"t": 0.66}, {"t": 0.9}]
 	t.rails = [{"t": 0.3, "len": 0.05}, {"t": 0.73, "len": 0.04}]
@@ -237,7 +237,7 @@ static func _cloudspire() -> TrackDef:
 
 static func _aurora() -> TrackDef:
 	var t := _base("aurora", "Aurora Observatory", "Polar-night observatory: telescope ring road, ice dome bank and snowfield gusts.", "apex", "aurora_polar", 5)
-	t.points = TrackDef.generated_loop(132.0, 0.2, 4, 121, 5.0)
+	t.points = TrackDef.generated_loop(132.0, 0.18, 4, 121, 4.0)
 	t.base_width = 12.0
 	t.banking = 0.4
 	t.boost_pads = [{"t": 0.19}, {"t": 0.52}, {"t": 0.83}]
@@ -256,7 +256,7 @@ static func _aurora() -> TrackDef:
 
 static func _eclipse_relay() -> TrackDef:
 	var t := _base("eclipse_relay", "Eclipse Relay", "Orbital finale: rotating ring road, solar arrays and a low-gravity descent.", "apex", "orbital", 5)
-	t.points = TrackDef.generated_loop(126.0, 0.24, 8, 131, 7.5)
+	t.points = TrackDef.generated_loop(126.0, 0.18, 4, 131, 4.5)
 	t.base_width = 11.5
 	t.boost_pads = [{"t": 0.07}, {"t": 0.31}, {"t": 0.56}, {"t": 0.82}]
 	t.wall_drives = [{"t": 0.18, "len": 0.05}, {"t": 0.68, "len": 0.04}]

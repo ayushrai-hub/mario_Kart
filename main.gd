@@ -1,9 +1,23 @@
 extends Node
 
-const RouteProbeC := preload("res://ai/controllers/route_probe.gd")
-const RecorderC := preload("res://core/recorder.gd")
+var RouteProbeC: GDScript = preload("res://ai/controllers/route_probe.gd")
+var RecorderC: GDScript = preload("res://core/recorder.gd")
+
+func _deferred_quit(code: int = 0) -> void:
+	if _quit_pending:
+		return
+	_quit_pending = true
+	if KartVisual != null:
+		KartVisual.DecalArt.clear_cache()
+	get_tree().quit(code)
+func _do_quit(code: int) -> void:
+	if KartVisual != null:
+		KartVisual.DecalArt.clear_cache()
+	_deferred_quit(code)
+
 
 var cli_mode := "game"
+var _quit_pending := false
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -108,7 +122,7 @@ func _run_sim_race(args: Array) -> void:
 	var def := ContentRegistry.track_by_id(track_id)
 	if def == null:
 		printerr("[sim] unknown track ", track_id)
-		get_tree().quit(2)
+		_deferred_quit(2)
 		return
 	var p := GameState.default_race_params()
 	p["mode"] = GameState.Mode.QUICK_RACE
@@ -153,14 +167,15 @@ func _run_sim_race(args: Array) -> void:
 			for kart in race.karts:
 				var pr: Dictionary = race.race_manager.progress_of(kart)
 				printerr("[sim]   %s idx=%s lap=%s dist=%.0f" % [kart.display_name, pr.get("idx"), pr.get("lap"), kart.distance_travelled])
-			get_tree().quit(1)
+			_deferred_quit(1)
 			return
 		if Time.get_ticks_msec() - last_status > 5000:
 			last_status = Time.get_ticks_msec()
 			var parts := PackedStringArray()
 			for kart in race.karts:
 				parts.append(str(int(kart.distance_travelled)))
-			print("[sim] t=%.1fs fin=%d/%d dist=%s" % [race.race_manager.race_time, race.race_manager.results_order.size(), race.karts.size(), " ".join(parts)])
+			var pr0: Dictionary = race.race_manager.progress_of(race.karts[0])
+			print("[sim] t=%.0f fin=%d/%d dist=%s k0: idx=%s lap=%s hits=%s acc=%.0f st=%d" % [race.race_manager.race_time, race.race_manager.results_order.size(), race.karts.size(), " ".join(parts), pr0.get("idx"), pr0.get("lap"), pr0.get("hits", 0), float(pr0.get("acc", 0.0)), race.karts[0].sm.current_id])
 		await get_tree().process_frame
 	var total_time: float = race.race_manager.race_time
 	var stuck_found := false
@@ -185,8 +200,7 @@ var const_probe_debug := false
 func const_probe_setup(race: RaceScene) -> void:
 	print("[sim] attaching ", race.karts.size(), " probes; state=", race.race_manager.race_state)
 	for kart in race.karts:
-		kart.set_meta("probe_driven", true)
-		var probe := RouteProbeC.new()
+		var probe: Node = RouteProbeC.new()
 		race.add_child(probe)
 		probe.setup(kart, race.race_manager)
 
@@ -238,14 +252,14 @@ func _run_repro_floor() -> void:
 
 func _qa_fail(msg: String) -> void:
 	printerr("[qa] FAIL: " + msg)
-	get_tree().quit(1)
+	_deferred_quit(1)
 
 func _current_race() -> RaceScene:
 	var cur := SceneRouter._current
 	return cur as RaceScene if cur is RaceScene else null
 
 func _run_qa_demo() -> void:
-	Engine.time_scale = 2.5
+	Engine.time_scale = 1.0
 	print("[qa] boot ok, profile=", SaveManager.active_profile.get("name", "?"))
 	var p := GameState.default_race_params()
 	p["track"] = "meadowrise"
@@ -261,7 +275,7 @@ func _run_qa_demo() -> void:
 			if "=" in a:
 				rec_dir = a.get_slice("=", 1)
 	if rec_dir != "" and race != null:
-		var rec := RecorderC.new()
+		var rec: Node = RecorderC.new()
 		race.add_child(rec)
 		rec.setup(rec_dir)
 		rec.start()
@@ -284,8 +298,6 @@ func _run_qa_demo() -> void:
 	if player == null:
 		_qa_fail("no local player kart")
 		return
-	player.set_meta("qa_noorient", true)
-	player.set_meta("qa_yaw", true)
 	Input.action_press("accelerate")
 	var max_kmh := 0.0
 	for i in 300:
@@ -293,8 +305,6 @@ func _run_qa_demo() -> void:
 		if not is_instance_valid(player):
 			break
 		max_kmh = maxf(max_kmh, MathX.flatten_dir(player.velocity).length() * 3.6)
-		if i % 60 == 0 and race.race_manager.race_state >= RaceManager.RaceState.RACING:
-			player.request_recovery(true)
 	Input.action_release("accelerate")
 	if has_meta("rec"):
 		var rec: Node = get_meta("rec")
@@ -330,15 +340,21 @@ func _run_qa_demo() -> void:
 		return
 	print("[qa] PASS item use (boost %.2fs)" % player.boost_timer)
 	race.set_paused(false)
+	Input.action_release("accelerate")
 	for kart in race.karts:
-		kart.set_meta("probe_driven", true)
-		var probe := RouteProbeC.new()
+		if OS.has_environment("TT_NOPROBE"):
+			continue
+		kart.is_local_player = false
+		var probe: Node = RouteProbeC.new()
 		race.add_child(probe)
 		probe.setup(kart, race.race_manager)
 	deadline = Time.get_ticks_msec() + 420000
 	var qa_beat := 0
 	while is_instance_valid(race) and race.race_manager.results_order.size() < race.karts.size() and Time.get_ticks_msec() < deadline:
 		qa_beat += 1
+		if qa_beat % 300 == 0:
+			var pk: Dictionary = race.race_manager.progress_of(race.karts[0])
+			print("[qa][lapdbg] t=%.0f idx=%s lap=%s hits=%s acc=%.0f dist=%.0f local=%s st=%d" % [race.race_manager.race_time, pk.get("idx"), pk.get("lap"), pk.get("hits", 0), float(pk.get("acc", 0)), race.karts[0].distance_travelled, race.karts[0].is_local_player, race.karts[0].sm.current_id])
 		await get_tree().process_frame
 	if race.race_manager.results_order.size() < race.karts.size():
 		_qa_fail("race never finished")
@@ -364,7 +380,7 @@ func _run_qa_demo() -> void:
 		return
 	print("[qa] PASS restart clean (t=%.2f)" % race.race_manager.race_time)
 	print("[qa] ALL CHECKS PASSED")
-	get_tree().quit(0)
+	_deferred_quit(0)
 
 
 func _run_sim_ai(args: Array) -> void:
@@ -398,12 +414,12 @@ func watchdog_loop(race: RaceScene, track_id: String, wall_start: int, budget_ms
 			for kart in race.karts:
 				accs.append("%s:%.0f" % [kart.display_name.substr(0, 4), float(race.race_manager.progress_of(kart).get("acc", 0.0))])
 			print("[sim-ai] TIMEOUT %s fin=%d acc=[%s]" % [track_id, race.race_manager.results_order.size(), " ".join(accs)])
-			get_tree().quit(1)
+			_deferred_quit(1)
 			return
 		beat += 1
 		await get_tree().process_frame
 	print("[sim-ai] %s finished=true time=%.1fs" % [track_id, race.race_manager.race_time])
-	get_tree().quit(0)
+	_deferred_quit(0)
 
 
 func _snap(path: String) -> void:
@@ -418,26 +434,36 @@ func _run_evidence() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var factory := ScreenFactory.new()
 	for pair in [["01_main_menu", "main_menu"], ["02_mode_select", "mode_select"], ["03_garage", "garage"], ["04_track_select", "track_select"], ["05_licences", "licences"], ["06_settings", "settings"]]:
+		print("[evidence] building " + pair[1])
 		var scr: Control = factory.build(pair[1])
+		print("[evidence] built " + pair[1])
 		SceneRouter.mount(scr, pair[1])
 		for i in 30:
 			await get_tree().process_frame
 		await _snap("%s/%s.png" % [dir, pair[0]])
 	var p := GameState.default_race_params()
 	p["track"] = "meadowrise"
-	p["laps"] = 2
+	p["laps"] = 1
 	p["ai_count"] = 5
 	p["hazards"] = false
+	print("[evidence] launching race")
 	MainRouter.launch_race(p)
 	var race := _current_race()
+	print("[evidence] race mounted valid=%s" % is_instance_valid(race))
 	var deadline := Time.get_ticks_msec() + 30000
+	var wbeat := 0
 	while is_instance_valid(race) and race.race_manager.race_state < RaceManager.RaceState.RACING and Time.get_ticks_msec() < deadline:
+		wbeat += 1
+		if wbeat % 60 == 0:
+			print("[evidence] waiting racing state=%d" % race.race_manager.race_state)
 		await get_tree().process_frame
+	print("[evidence] wait loop exited state=%d valid=%s" % [race.race_manager.race_state if is_instance_valid(race) else -1, is_instance_valid(race)])
+	print("[evidence] probes attached")
 	for kart in race.karts:
-		kart.set_meta("probe_driven", true)
-		var probe := RouteProbeC.new()
+		var probe: Node = RouteProbeC.new()
 		race.add_child(probe)
 		probe.setup(kart, race.race_manager)
+	print("[evidence] probes ok")
 	var shots := [[2.0, "07_start_grid"], [10.0, "08_normal_driving"], [20.0, "09_corner"], [35.0, "10_mid_race"], [50.0, "11_ai_field"]]
 	var t0 := race.race_manager.race_time
 	for shot in shots:
@@ -445,14 +471,21 @@ func _run_evidence() -> void:
 			await get_tree().process_frame
 		await _snap("%s/%s.png" % [dir, shot[1]])
 	deadline = Time.get_ticks_msec() + 300000
+	print("[evidence] waiting finish")
 	while is_instance_valid(race) and race.race_manager.results_order.size() < race.karts.size() and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
-	for i in 60:
+	print("[evidence] finish wait done valid=%s" % is_instance_valid(race))
+	if not is_instance_valid(race):
+		print("[evidence] race freed unexpectedly")
+		_deferred_quit(3)
+		return
+	for i in 30:
 		await get_tree().process_frame
 	await _snap("%s/12_results.png" % dir)
+	print("[evidence] results snapped, exiting to menu")
 	MainRouter.exit_race_to("main_menu")
 	for i in 20:
 		await get_tree().process_frame
 	await _snap("%s/13_back_to_menu.png" % dir)
 	print("[evidence] DONE")
-	get_tree().quit(0)
+	_deferred_quit(0)

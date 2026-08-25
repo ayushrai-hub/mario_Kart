@@ -377,6 +377,9 @@ func play_hit_reaction() -> void:
 class DecalArt:
 	static var _cache: Dictionary = {}
 
+	static func clear_cache() -> void:
+		_cache.clear()
+
 	static func texture_for(decal_id: String) -> ImageTexture:
 		if _cache.has(decal_id):
 			return _cache[decal_id]

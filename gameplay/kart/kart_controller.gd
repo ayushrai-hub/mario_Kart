@@ -78,6 +78,10 @@ var _engine_pitch_target := 1.0
 var _prev_velocity := Vector3.ZERO
 var _vy_auth_until := 0
 var heading_yaw := 0.0
+var was_grounded_ray := false
+var stuck_robot_time := 0.0
+var last_robot_acc := 0.0
+var _ground_wait := 0.0
 var race_manager: Node = null
 
 const TIERS := [{"name": "Spark", "time": 0.85, "dur": 0.8, "power": 1.18}, {"name": "Surge", "time": 2.0, "dur": 1.3, "power": 1.26}, {"name": "Overcharge", "time": 3.6, "dur": 2.0, "power": 1.36}]
@@ -101,7 +105,7 @@ func setup(p_loadout: Dictionary, p_stats: Dictionary, class_top_speed: float) -
 	collision_layer = GameConfig.PHYSICS_LAYER_KART
 	collision_mask = GameConfig.PHYSICS_LAYER_WORLD | GameConfig.PHYSICS_LAYER_KART
 	floor_max_angle = deg_to_rad(58.0)
-	floor_snap_length = 0.6
+	floor_snap_length = 1.2
 	safe_margin = 0.08
 
 func _ready() -> void:
@@ -178,7 +182,7 @@ func _physics_process(delta: float) -> void:
 		S.RECOVERING:
 			pass
 	move_and_slide()
-	_ground_snap()
+	_sample_ground()
 	_update_orientation(delta)
 	_update_audio(delta)
 	_prev_velocity = velocity
@@ -204,61 +208,44 @@ func _countdown_launch_check() -> void:
 
 func _update_ground_state(delta: float) -> void:
 	var was_grounded := grounded
-	grounded = is_on_floor() or _ray_grounded()
-	if not grounded and is_on_floor():
-		grounded = true
+	grounded = is_on_floor() or was_grounded_ray
 	if grounded and not was_grounded:
 		_on_land()
 	elif not grounded and was_grounded:
 		coyote = 0.12
 	coyote = maxf(coyote - delta, 0.0)
 
-func _ground_snap() -> void:
-	if velocity.y > 2.5 or sm.current_id in [S.RAIL, S.WALL_DRIVE]:
-		return
+func _sample_ground() -> void:
 	var space := get_world_3d().direct_space_state
-	var from := global_position + Vector3.UP * 1.0
-	var q := PhysicsRayQueryParameters3D.create(from, from - Vector3.UP * 4.0, GameConfig.PHYSICS_LAYER_WORLD)
-	var hit := space.intersect_ray(q)
-	if hit.is_empty():
-		return
-	var hp: Vector3 = hit["position"]
-	var hn: Vector3 = hit["normal"]
-	if not hn.is_normalized():
-		hn = Vector3.UP
-	var drop := global_position.y - hp.y
-	if drop < 3.6 and drop > -0.9:
-		var pull := clampf(delta_default() * 24.0, 0.0, 1.0)
-		global_position = global_position.lerp(hp + hn * 0.08, pull)
-		ground_normal = hn
-		if drop < 0.35:
-			grounded = true
-			air_time = 0.0
-			if velocity.y < 0.0:
-				velocity.y = maxf(velocity.y, -0.5)
-			if velocity.y < 0.0:
-				velocity.y = 0.0
-
-func delta_default() -> float:
-	return get_physics_process_delta_time()
-
-func _ray_grounded_near() -> bool:
-	var space := get_world_3d().direct_space_state
-	var from := global_position + Vector3.UP * 0.4
-	var q := PhysicsRayQueryParameters3D.create(from, from + (-ground_normal) * 1.1, GameConfig.PHYSICS_LAYER_WORLD)
-	return not space.intersect_ray(q).is_empty()
-
-func _ray_grounded() -> bool:
-	var space := get_world_3d().direct_space_state
-	var from := global_position + Vector3.UP * 0.4
-	for offset in [Vector3.ZERO, Vector3(0.7, 0, 0), Vector3(-0.7, 0, 0), Vector3(0, 0, 0.9), Vector3(0, 0, -0.9)]:
-		var q := PhysicsRayQueryParameters3D.create(from + offset, from + offset + (-ground_normal) * 1.35, GameConfig.PHYSICS_LAYER_WORLD)
+	var origin := global_position + Vector3.UP * 0.5
+	var hits: Array[Vector3] = []
+	for off in [Vector3.ZERO, Vector3(0.6, 0, 0), Vector3(-0.6, 0, 0), Vector3(0, 0, 0.8), Vector3(0, 0, -0.8)]:
+		var q := PhysicsRayQueryParameters3D.create(origin + off, origin + off - Vector3.UP * 1.6, GameConfig.PHYSICS_LAYER_WORLD)
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
 			var hn: Vector3 = hit["normal"]
-			ground_normal = hn if hn.y > 0.8 else Vector3.UP
-			return true
-	return false
+			if hn.y > 0.8:
+				hits.append(hn)
+	was_grounded_ray = not hits.is_empty()
+	if hits.is_empty():
+		return
+	hits.sort_custom(func(a, b): return a.y < b.y)
+	var median: Vector3 = hits[hits.size() / 2]
+	ground_normal = ground_normal.slerp(median, clampf(get_physics_process_delta_time() * 12.0, 0.0, 1.0)).normalized()
+	var floor_hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * 0.5, global_position + Vector3.UP * 0.5 - Vector3.UP * 2.2, GameConfig.PHYSICS_LAYER_WORLD))
+	if not floor_hit.is_empty() and velocity.y < 2.5:
+		var hp: Vector3 = floor_hit["position"]
+		var drop := global_position.y - hp.y
+		if drop < 0.8 and drop > -0.15:
+			global_position.y = lerpf(global_position.y, hp.y + 0.05, 0.35)
+			grounded = true
+			air_time = 0.0
+			if velocity.y < 0.0:
+				velocity.y = 0.0
+
+func _ray_grounded() -> bool:
+	return was_grounded_ray
 
 func _drive_physics(delta: float) -> void:
 	var inp := apply_assists()
@@ -336,10 +323,9 @@ func gravity_apply(delta: float) -> void:
 	var g := 22.0 * delta * (0.35 if overdrive_timer > 0.0 else 1.0)
 	if is_on_floor():
 		velocity.y = minf(velocity.y, 2.0)
-	elif grounded and _ray_grounded_near():
-		velocity.y -= g * 2.4
-		if velocity.y < -6.0:
-			velocity.y = -6.0
+	elif was_grounded_ray and velocity.y < 2.0:
+		velocity.y -= g * 1.8
+		velocity.y = maxf(velocity.y, -8.0)
 	else:
 		velocity.y -= g
 
@@ -570,21 +556,31 @@ func grant_shield() -> void:
 	shield_charges = maxi(shield_charges + 1, 1)
 
 func _update_orientation(delta: float) -> void:
-	if get_meta("qa_noorient", false):
-		return
-	var target_normal := Vector3.UP if not grounded else ground_normal
-	if current_surface == "magnetic_wall" and wall_drive_timer > 0.0:
-		target_normal = (-global_transform.basis.x.normalized() * wall_drive_side) if wall_drive_side != 0.0 else Vector3.UP
+	var target_normal := Vector3.UP
+	var align_rate := 3.0
+	if grounded:
+		target_normal = ground_normal
+		align_rate = 8.0
+	if current_surface == "magnetic_wall" and wall_drive_timer > 0.0 and wall_drive_side != 0.0:
+		target_normal = -global_transform.basis.x.normalized() * wall_drive_side
 	if not target_normal.is_normalized():
 		target_normal = Vector3.UP
-	var flat := Vector3(-sin(heading_yaw), 0.0, -cos(heading_yaw))
+	var flat := Vector3(-sin(heading_yaw), 0.0, -cos(heading_yaw)).normalized()
 	var right := target_normal.cross(flat)
 	while right.length_squared() < 0.01:
 		target_normal = (target_normal + Vector3.RIGHT * 0.05).normalized()
 		right = target_normal.cross(flat)
 	right = right.normalized()
 	var real_fwd := right.cross(target_normal).normalized()
-	global_transform.basis = Basis(right, target_normal, real_fwd)
+	var tgt := Basis(right, target_normal, real_fwd)
+	var cur := global_transform.basis
+	if cur.determinant() <= 0.0 or not (cur.x.is_finite() and cur.y.is_finite() and cur.z.is_finite()):
+		global_transform.basis = Basis(Vector3.UP, heading_yaw)
+		return
+	var tq := tgt.get_rotation_quaternion()
+	var cq := cur.orthonormalized().get_rotation_quaternion()
+	var t := clampf(delta * align_rate, 0.0, 1.0)
+	global_transform.basis = Basis(cq.slerp(tq, t).normalized()).orthonormalized()
 
 func set_heading_from_tangent(t: Vector3) -> void:
 	var f := MathX.flatten_dir(t)

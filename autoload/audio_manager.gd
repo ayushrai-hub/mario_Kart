@@ -21,6 +21,16 @@ func _ready() -> void:
 	_tyre_stream = Synth.make_wav(_render_tyre_loop(), false, true)
 	EventBus.sfx_requested.connect(func(name: String, pos: Variant): play_sfx(name))
 
+func _exit_tree() -> void:
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			child.stop()
+	_sfx_pool.clear()
+	_sfx_cache.clear()
+	_music_cache.clear()
+	_engine_stream = null
+	_tyre_stream = null
+
 func _setup_buses() -> void:
 	for bus_name in ["Music", "SFX", "UI", "Engine", "Ambience"]:
 		if AudioServer.get_bus_index(bus_name) == -1:
@@ -61,26 +71,35 @@ func _apply_dynamic_range(mode: String) -> void:
 		comp.ratio = 6.0
 		AudioServer.add_bus_effect(master, comp)
 
+var _sfx_pool: Array[AudioStreamPlayer] = []
+var _sfx_pool_i := 0
+
+func _pool_player(bus: String) -> AudioStreamPlayer:
+	if _sfx_pool.is_empty():
+		for i in 12:
+			var pl := AudioStreamPlayer.new()
+			add_child(pl)
+			_sfx_pool.append(pl)
+	var pl: AudioStreamPlayer = _sfx_pool[_sfx_pool_i]
+	_sfx_pool_i = (_sfx_pool_i + 1) % _sfx_pool.size()
+	pl.bus = bus
+	return pl
+
 func play_sfx(sfx_name: String, volume_db: float = 0.0) -> void:
 	if not _sfx_cache.has(sfx_name):
 		_sfx_cache[sfx_name] = Synth.build_sfx(sfx_name, _mono_mode)
-	var player := AudioStreamPlayer.new()
-	player.stream = _sfx_cache[sfx_name]
-	player.bus = "SFX"
-	player.volume_db = volume_db
-	add_child(player)
-	player.finished.connect(player.queue_free)
-	player.play()
+	var pl := _pool_player("SFX")
+	pl.stream = _sfx_cache[sfx_name]
+	pl.volume_db = volume_db
+	pl.play()
 
 func play_ui_sfx(sfx_name: String) -> void:
 	if not _sfx_cache.has(sfx_name):
 		_sfx_cache[sfx_name] = Synth.build_sfx(sfx_name, _mono_mode)
-	var player := AudioStreamPlayer.new()
-	player.stream = _sfx_cache[sfx_name]
-	player.bus = "UI"
-	add_child(player)
-	player.finished.connect(player.queue_free)
-	player.play()
+	var pl := _pool_player("UI")
+	pl.stream = _sfx_cache[sfx_name]
+	pl.volume_db = -4.0
+	pl.play()
 
 func play_music(theme: String) -> void:
 	if current_music == theme:
