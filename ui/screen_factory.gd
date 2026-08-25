@@ -595,7 +595,7 @@ func _add_paint_picker(parent: Node, loadout: Dictionary, preview: GaragePreview
 	parent.add_child(fold)
 	var v := VBoxContainer.new()
 	fold.add_child(v)
-	v.add_child(_row_label(v, "Paint Presets"))
+	_row_label(v, "Paint Presets")
 	var grid := GridContainer.new()
 	grid.columns = 4
 	v.add_child(grid)

@@ -143,7 +143,7 @@ func _spawn_karts() -> void:
 		rec.race_manager = race_manager
 		kart.add_child(rec)
 		if bool(params.get("probe_mode", false)):
-			kart.set_physics_process(false)
+			pass
 		elif kart.is_ai:
 			var ai := AIController.new()
 			kart.add_child(ai)
@@ -157,7 +157,7 @@ func _spawn_karts() -> void:
 
 func _slot_with_direction(slot_tf: Transform3D, slot: int) -> Transform3D:
 	var tf := slot_tf
-	tf.origin += tf.basis.y * 1.0
+	tf.origin += tf.basis.y * 2.0
 	var dir_sign := 1.0
 	if bool(params.get("reversed", false)):
 		dir_sign = -1.0
