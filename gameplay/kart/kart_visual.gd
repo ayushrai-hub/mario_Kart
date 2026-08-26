@@ -75,31 +75,54 @@ func _cyl(parent: Node3D, r: float, h: float, pos: Vector3, m: Material, axis_z 
 	return mi
 
 func _build_body(s: Vector3, main: Color, secondary: Color, accent: Color) -> void:
-	var chassis_class := str(ContentRegistry.get_chassis(kart.chassis_id).get("class_type", "balanced"))
-	var length := 2.4 if chassis_class == "heavy" else 2.1
-	var width := 1.5 if chassis_class == "light" else 1.65
-	_box(body_root, Vector3(width * s.x, 0.42, length * s.z), Vector3(0, 0.45, 0), _mat(main, 0.35, 0.5), "chassis")
-	_box(body_root, Vector3(width * s.x * 0.72, 0.34, length * s.z * 0.5), Vector3(0, 0.78, -0.25 * s.z), _mat(secondary, 0.4, 0.3), "cowl")
-	_box(body_root, Vector3(width * s.x * 0.5, 0.18, 0.5), Vector3(0, 0.62, -length * s.z * 0.48), _mat(accent, 0.5, 0.2), "bumper")
-	for ex in [-0.18, 0.18]:
-		var pipe := CylinderMesh.new()
-		pipe.top_radius = 0.06
-		pipe.bottom_radius = 0.07
-		pipe.height = 0.3
-		var pipe_mi := MeshInstance3D.new()
-		pipe_mi.mesh = pipe
-		pipe_mi.material_override = _mat(Color("#3a3f47"), 0.35, 0.85)
-		pipe_mi.position = Vector3(ex, 0.5, length * s.z * 0.52)
-		pipe_mi.rotation_degrees = Vector3(90, 0, 0)
-		body_root.add_child(pipe_mi)
-	for side in [-1, 1]:
-		_box(body_root, Vector3(0.12, 0.14, length * s.z * 0.7), Vector3(side * width * s.x * 0.52, 0.5, 0), _mat(secondary, 0.5, 0.2))
+	var cls := str(ContentRegistry.get_chassis(kart.chassis_id).get("class_type", "balanced"))
+	var L := 2.5 if cls == "heavy" else 2.2
+	var W := 1.55 if cls == "light" else 1.7
+	var H := 0.38
+
+	# Main tub — tapered nose via two overlapping boxes
+	_box(body_root, Vector3(W * 0.82 * s.x, H, L * 0.55 * s.z), Vector3(0, 0.42, -L * 0.12 * s.z), _mat(main, 0.3, 0.55), "tub_rear")
+	_box(body_root, Vector3(W * 0.52 * s.x, H * 0.85, L * 0.45 * s.z), Vector3(0, 0.40, -L * 0.38 * s.z), _mat(main.darkened(0.06), 0.28, 0.6), "nose")
+
+	# Nose cone (wedge)
+	_prism(body_root, Vector3(W * 0.42 * s.x, H * 0.7, L * 0.22 * s.z), Vector3(0, 0.36, -L * 0.48 * s.z), _mat(main.lightened(0.08), 0.25, 0.65))
+
+	# Side pods (left + right) — define the silhouette
+	for side in [-1.0, 1.0]:
+		var pod := BoxMesh.new()
+		pod.size = Vector3(0.18, H * 0.8, L * 0.48 * s.z)
+		var pm := MeshInstance3D.new()
+		pm.mesh = pod
+		pm.material_override = _mat(secondary, 0.35, 0.4)
+		pm.position = Vector3(side * W * 0.46 * s.x, 0.36, -L * 0.05 * s.z)
+		body_root.add_child(pm)
+
+	# Cockpit surround (raised ring behind driver)
+	_box(body_root, Vector3(W * 0.56 * s.x, 0.14, L * 0.28 * s.z), Vector3(0, 0.68, L * 0.08 * s.z), _mat(main.lightened(0.05), 0.32, 0.5), "cockpit_ring")
+
+	# Engine cover (rear deck)
+	_box(body_root, Vector3(W * 0.62 * s.x, 0.22, L * 0.22 * s.z), Vector3(0, 0.66, L * 0.30 * s.z), _mat(main.darkened(0.1), 0.3, 0.55), "engine_cover")
+
+	# Front wing
+	_box(body_root, Vector3(W * 0.92 * s.x, 0.04, 0.32), Vector3(0, 0.24, -L * 0.50 * s.z), _mat(accent, 0.3, 0.5), "front_wing")
+	for sw in [-1.0, 1.0]:
+		_prism(body_root, Vector3(0.06, 0.16, 0.28), Vector3(sw * W * 0.44 * s.x, 0.32, -L * 0.50 * s.z), _mat(accent, 0.3, 0.5))
+
+	# Rear diffuser
+	_box(body_root, Vector3(W * 0.78 * s.x, 0.12, 0.18), Vector3(0, 0.20, L * 0.48 * s.z), _mat(Color("#20242c"), 0.5, 0.6), "diffuser")
+
+	# Bumper accent stripe
+	_box(body_root, Vector3(W * 0.5 * s.x, 0.06, 0.06), Vector3(0, 0.58, -L * 0.48 * s.z), _mat(accent, 0.2, 0.7), "stripe")
+
+	# Steering wheel mount post
+	_cyl(body_root, 0.03, 0.28, Vector3(0, 0.88, -L * 0.18 * s.z), _mat(Color("#333a44"), 0.4, 0.8))
 
 func _build_wheels(color: Color) -> void:
 	wheels.clear()
-	var positions := [Vector3(0.85, 0.28, 0.85), Vector3(-0.85, 0.28, 0.85), Vector3(0.9, 0.3, -0.9), Vector3(-0.9, 0.3, -0.9)]
-	var tyre_mat := _mat(color, 0.9, 0.0)
-	var rim_mat := _mat(Color("#8f97a3"), 0.3, 0.9)
+	var positions := [Vector3(0.82, 0.26, 0.82), Vector3(-0.82, 0.26, 0.82), Vector3(0.86, 0.28, -0.86), Vector3(-0.86, 0.28, -0.86)]
+	var tyre_mat := _mat(color, 0.92, 0.0)
+	var rim_mat := _mat(Color("#9aa3ad"), 0.25, 0.9)
+	var fender_mat := _mat(color.darkened(0.3), 0.4, 0.4)
 	for i in positions.size():
 		var pivot := Node3D.new()
 		pivot.position = positions[i]
@@ -107,79 +130,135 @@ func _build_wheels(color: Color) -> void:
 		add_child(pivot)
 		var spin := Node3D.new()
 		pivot.add_child(spin)
-		_cyl(spin, 0.28 if i < 2 else 0.31, 0.22, Vector3.ZERO, tyre_mat, false)
-		_cyl(spin, 0.12, 0.24, Vector3.ZERO, rim_mat, false)
+		_cyl(spin, 0.27 if i < 2 else 0.30, 0.21, Vector3.ZERO, tyre_mat, false)
+		_cyl(spin, 0.13, 0.23, Vector3.ZERO, rim_mat, false)
+		_cyl(spin, 0.05, 0.26, Vector3.ZERO, _mat(Color("#e8e8ec"), 0.2, 1.0), false)
 		wheels.append(pivot)
+		# fender arch above wheel
+		if i < 2:
+			var fw := BoxMesh.new(); fw.size = Vector3(0.32, 0.08, 0.72)
+		else:
+			pass
+		var fender := BoxMesh.new()
+		fender.size = Vector3(0.34, 0.07, 0.76)
+		var fm := MeshInstance3D.new()
+		fm.mesh = fender
+		fm.material_override = fender_mat
+		fm.position = positions[i] + Vector3(0, 0.34, 0)
+		add_child(fm)
 
 func _build_driver(racer: Dictionary) -> void:
 	driver = Node3D.new()
 	driver.name = "Driver"
 	body_root.add_child(driver)
-	var body_color := Color(str(racer.get("palette_base", "#59d6ff")))
+	var suit := Color(str(racer.get("palette_base", "#59d6ff")))
+	var suit_dark := suit.darkened(0.3)
+	var skin := Color("#e8c4a0")
+	var helmet_c := suit.lightened(0.15)
+
+	# Torso — tapered capsule (wider shoulders, narrower waist)
 	var torso := CapsuleMesh.new()
-	torso.radius = 0.22
-	torso.height = 0.7
+	torso.radius = 0.19
+	torso.height = 0.58
 	var torso_mi := MeshInstance3D.new()
 	torso_mi.mesh = torso
-	torso_mi.material_override = _mat(body_color, 0.7)
-	torso_mi.position = Vector3(0, 0.95, -0.35)
+	torso_mi.material_override = _mat(suit, 0.65)
+	torso_mi.position = Vector3(0, 0.98, -0.28)
+	torso_mi.rotation_degrees = Vector3(-8, 0, 0)
 	driver.add_child(torso_mi)
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.19
-	head_mesh.height = 0.38
-	var head_mi := MeshInstance3D.new()
-	head_mi.mesh = head_mesh
-	head_mi.material_override = _mat(body_color.lightened(0.15), 0.55)
-	head_mi.position = Vector3(0, 1.38, -0.33)
-	driver.add_child(head_mi)
-	var skin := body_color.lightened(0.3)
-	for side in [-1.0, 1.0]:
+
+	# Shoulders — two small spheres at top of torso
+	for sh in [-1.0, 1.0]:
+		var sh_m := SphereMesh.new()
+		sh_m.radius = 0.09
+		sh_m.height = 0.18
+		var sh_mi := MeshInstance3D.new()
+		sh_mi.mesh = sh_m
+		sh_mi.material_override = _mat(suit_dark, 0.6)
+		sh_mi.position = Vector3(sh * 0.20, 1.18, -0.30)
+		driver.add_child(sh_mi)
+
+	# Upper arms — from shoulder forward-down to steering wheel
+	for a in [-1.0, 1.0]:
 		var arm := CapsuleMesh.new()
-		arm.radius = 0.07
-		arm.height = 0.62
+		arm.radius = 0.065
+		arm.height = 0.38
 		var arm_mi := MeshInstance3D.new()
 		arm_mi.mesh = arm
-		arm_mi.material_override = _mat(body_color.darkened(0.15), 0.7)
-		arm_mi.position = Vector3(side * 0.24, 1.06, -0.16)
-		arm_mi.rotation_degrees = Vector3(38.0, 0.0, side * 14.0)
+		arm_mi.material_override = _mat(suit_dark, 0.65)
+		arm_mi.position = Vector3(a * 0.22, 1.08, -0.18)
+		arm_mi.rotation_degrees = Vector3(55.0, 0.0, a * 18.0)
 		driver.add_child(arm_mi)
+
+	# Hands — small spheres gripping the wheel
+	for h in [-1.0, 1.0]:
 		var hand := SphereMesh.new()
-		hand.radius = 0.075
-		hand.height = 0.15
+		hand.radius = 0.065
+		hand.height = 0.13
 		var hand_mi := MeshInstance3D.new()
 		hand_mi.mesh = hand
-		hand_mi.material_override = _mat(skin, 0.6)
-		hand_mi.position = Vector3(side * 0.19, 1.0, -0.3)
+		hand_mi.material_override = _mat(skin, 0.55)
+		hand_mi.position = Vector3(h * 0.14, 0.98, -0.34)
 		driver.add_child(hand_mi)
-	for side in [-1.0, 1.0]:
-		var leg := CapsuleMesh.new()
-		leg.radius = 0.09
-		leg.height = 0.55
+
+	# Legs — angled forward into footwell
+	for leg in [-1.0, 1.0]:
+		var leg_m := CapsuleMesh.new()
+		leg_m.radius = 0.08
+		leg_m.height = 0.48
 		var leg_mi := MeshInstance3D.new()
-		leg_mi.mesh = leg
-		leg_mi.material_override = _mat(body_color.darkened(0.35), 0.75)
-		leg_mi.position = Vector3(side * 0.16, 0.62, -0.08)
-		leg_mi.rotation_degrees = Vector3(-78.0, 0.0, 0.0)
+		leg_mi.mesh = leg_m
+		leg_mi.material_override = _mat(suit.darkened(0.2), 0.7)
+		leg_mi.position = Vector3(leg * 0.13, 0.58, -0.12)
+		leg_mi.rotation_degrees = Vector3(-72.0, 0, 0)
 		driver.add_child(leg_mi)
-	var wheel := CylinderMesh.new()
-	wheel.top_radius = 0.16
-	wheel.bottom_radius = 0.16
-	wheel.height = 0.05
-	var wheel_mi := MeshInstance3D.new()
-	wheel_mi.mesh = wheel
-	wheel_mi.material_override = _mat(Color("#20242c"), 0.4)
-	wheel_mi.position = Vector3(0, 1.06, -0.36)
-	wheel_mi.rotation_degrees = Vector3(0, 0, 90)
-	driver.add_child(wheel_mi)
+
+	# Helmet — sphere with visor stripe
+	var helm := SphereMesh.new()
+	helm.radius = 0.17
+	helm.height = 0.34
+	var helm_mi := MeshInstance3D.new()
+	helm_mi.mesh = helm
+	helm_mi.material_override = _mat(helmet_c, 0.3, 0.3)
+	helm_mi.position = Vector3(0, 1.36, -0.30)
+	driver.add_child(helm_mi)
+
+	# Helmet visor — dark inset on front (-Z face)
 	var visor := BoxMesh.new()
-	visor.size = Vector3(0.24, 0.08, 0.06)
+	visor.size = Vector3(0.20, 0.09, 0.04)
 	var visor_mi := MeshInstance3D.new()
 	visor_mi.mesh = visor
-	visor_mi.material_override = _mat(Color("#12182a"), 0.2, 0.6)
-	visor_mi.position = Vector3(0, 1.39, -0.16)
+	visor_mi.material_override = _mat(Color("#0a0e18"), 0.1, 0.8)
+	visor_mi.position = Vector3(0, 1.36, -0.44)
 	driver.add_child(visor_mi)
-	head_node = head_mi
-	_attach_accessory(head_mi)
+
+	# Helmet stripe (racing stripe over top)
+	_box(driver, Vector3(0.04, 0.02, 0.28), Vector3(0, 1.50, -0.30), _mat(Color("#ffffff"), 0.3, 0.3), "stripe")
+
+	# Steering wheel — flat cylinder in front of driver
+	var wheel := CylinderMesh.new()
+	wheel.top_radius = 0.14
+	wheel.bottom_radius = 0.14
+	wheel.height = 0.04
+	var wheel_mi := MeshInstance3D.new()
+	wheel_mi.mesh = wheel
+	wheel_mi.material_override = _mat(Color("#1a1e28"), 0.35, 0.6)
+	wheel_mi.position = Vector3(0, 0.98, -0.36)
+	wheel_mi.rotation_degrees = Vector3(65, 0, 0)
+	driver.add_child(wheel_mi)
+
+	# Neck connector
+	var neck := CylinderMesh.new()
+	neck.top_radius = 0.06
+	neck.bottom_radius = 0.07
+	neck.height = 0.10
+	var neck_mi := MeshInstance3D.new()
+	neck_mi.mesh = neck
+	neck_mi.material_override = _mat(skin, 0.55)
+	neck_mi.position = Vector3(0, 1.20, -0.30)
+	driver.add_child(neck_mi)
+
+	_attach_accessory(helm_mi)
 
 func _attach_accessory(head_parent: MeshInstance3D) -> void:
 	var acc_id := str(kart.loadout.get("head_accessory", "none"))

@@ -61,6 +61,145 @@ static func populate(def: TrackDef, root: Node3D, builder: TrackBuilder = null) 
 		_:
 			_ground_disc(root, Color(0.24, 0.33, 0.24), 400.0, road_min_y)
 
+static func _build_distant_landmarks(root: Node3D, def: TrackDef) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(def.prop_seed) + 999
+	var theme := def.theme
+	var lm_color := Color(0.3, 0.35, 0.4)
+	var lm_count := 14
+	var lm_dist := 380.0
+	var lm_h := 40.0
+	match theme:
+		"meadow", "park":
+			lm_color = Color(0.22, 0.42, 0.28); lm_h = 25.0
+		"harbour":
+			lm_color = Color(0.4, 0.45, 0.5); lm_h = 50.0
+		"canyon":
+			lm_color = Color(0.6, 0.38, 0.24); lm_h = 60.0; lm_count = 10
+		"neon_city":
+			lm_color = Color(0.08, 0.09, 0.14); lm_h = 80.0; lm_count = 20
+		"glacier":
+			lm_color = Color(0.75, 0.82, 0.92); lm_h = 55.0; lm_count = 10
+		"ruins":
+			lm_color = Color(0.35, 0.42, 0.3); lm_h = 35.0
+		"carnival":
+			lm_color = Color(0.7, 0.3, 0.35); lm_h = 30.0
+		"dam":
+			lm_color = Color(0.35, 0.4, 0.45); lm_h = 45.0
+		"foundry":
+			lm_color = Color(0.25, 0.22, 0.22); lm_h = 55.0; lm_count = 12
+		"sky":
+			return
+		"aurora_polar":
+			lm_color = Color(0.15, 0.2, 0.35); lm_h = 45.0; lm_count = 8
+		"orbital":
+			return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var cone := CylinderMesh.new()
+	cone.top_radius = 2.0
+	cone.bottom_radius = 18.0
+	cone.height = lm_h
+	cone.radial_segments = 5
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = lm_color
+	mat.roughness = 1.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	cone.material = mat
+	mm.mesh = cone
+	var transforms: Array[Transform3D] = []
+	for i in lm_count:
+		var angle := TAU * float(i) / float(lm_count) + rng.randf() * 0.2
+		var dist := lm_dist + rng.randf_range(-40.0, 60.0)
+		var h_scale := rng.randf_range(0.7, 1.5)
+		var pos := Vector3(cos(angle) * dist, -3.0, sin(angle) * dist)
+		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.2, h_scale, 1.2))
+		transforms.append(Transform3D(basis, pos))
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, transforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	root.add_child(mmi)
+
+static func _build_roadside_detail(root: Node3D, def: TrackDef, builder: TrackBuilder) -> void:
+	if builder == null or builder.samples.size() < 10:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(def.prop_seed) + 777
+	var n := builder.samples.size()
+	var banner_colors := [Color("#e74c3c"), Color("#3498db"), Color("#f39c12"), Color("#2ecc71")]
+	var banner_idx := 0
+	for i in range(0, n, 18):
+		var idx := MathX.wrap_index(i, n)
+		var right := builder.frames[idx].x
+		var up := builder.frames[idx].y
+		var fwd := builder.frames[idx].z
+		var half := builder.widths[idx]
+		var side := 1.0 if (i / 18) % 2 == 0 else -1.0
+		var base := builder.samples[idx] + right * side * (half + 2.5)
+		var kind := (i / 18) % 3
+		if kind == 0:
+			var pole := MeshInstance3D.new()
+			var pole_mesh := CylinderMesh.new()
+			pole_mesh.top_radius = 0.08
+			pole_mesh.bottom_radius = 0.1
+			pole_mesh.height = 5.5
+			pole.mesh = pole_mesh
+			var pole_mat := StandardMaterial3D.new()
+			pole_mat.albedo_color = Color(0.3, 0.32, 0.36)
+			pole_mat.metallic = 0.6
+			pole_mat.roughness = 0.4
+			pole.material_override = pole_mat
+			pole.position = base + up * 2.75
+			root.add_child(pole)
+			var arm := MeshInstance3D.new()
+			var arm_mesh := BoxMesh.new()
+			arm_mesh.size = Vector3(1.8, 0.08, 0.08)
+			arm.mesh = arm_mesh
+			arm.material_override = pole_mat
+			arm.position = base + up * 5.3 - right * side * 0.9
+			root.add_child(arm)
+			var lamp := MeshInstance3D.new()
+			var lamp_mesh := BoxMesh.new()
+			lamp_mesh.size = Vector3(0.4, 0.08, 0.2)
+			lamp.mesh = lamp_mesh
+			var lamp_mat := StandardMaterial3D.new()
+			lamp_mat.albedo_color = Color(1.0, 0.95, 0.8)
+			lamp_mat.emission_enabled = true
+			lamp_mat.emission = Color(1.0, 0.9, 0.7)
+			lamp_mat.emission_energy_multiplier = 1.5
+			lamp.material_override = lamp_mat
+			lamp.position = base + up * 5.2 - right * side * 1.6
+			root.add_child(lamp)
+		elif kind == 1:
+			var banner := MeshInstance3D.new()
+			var banner_mesh := BoxMesh.new()
+			banner_mesh.size = Vector3(2.2, 0.8, 0.06)
+			banner.mesh = banner_mesh
+			var bmat := StandardMaterial3D.new()
+			bmat.albedo_color = banner_colors[banner_idx % banner_colors.size()]
+			bmat.roughness = 0.6
+			banner_idx += 1
+			banner.material_override = bmat
+			banner.position = base + up * 1.4
+			banner.transform.basis = Basis(builder.frames[idx])
+			root.add_child(banner)
+		else:
+			var tire_stack := MeshInstance3D.new()
+			var tire := TorusMesh.new()
+			tire.inner_radius = 0.3
+			tire.outer_radius = 0.55
+			tire.rings = 6
+			tire.segments = 8
+			tire_stack.mesh = tire
+			var tmat := StandardMaterial3D.new()
+			tmat.albedo_color = Color(0.12, 0.12, 0.14)
+			tmat.roughness = 0.95
+			tire_stack.material_override = tmat
+			tire_stack.position = base + up * 0.3
+			root.add_child(tire_stack)
+
 static func _ground_disc(root: Node3D, color: Color, radius: float, road_min_y := -2.0) -> void:
 	var mi := MeshInstance3D.new()
 	var disc := CylinderMesh.new()

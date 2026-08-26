@@ -177,6 +177,11 @@ func _build_road_mesh() -> void:
 	var body_mat := StandardMaterial3D.new()
 	body_mat.vertex_color_use_as_albedo = true
 	body_mat.roughness = 0.85
+	var noise_tex := _generate_road_noise()
+	body_mat.albedo_texture = noise_tex
+	body_mat.detail_enabled = true
+	body_mat.roughness_texture = noise_tex
+	body_mat.uv1_scale = Vector3(8, 40, 1)
 	var seg_colors := {
 		"road": Color(0.23, 0.24, 0.27), "hi_grip": Color(0.25, 0.27, 0.33),
 		"dirt": Color(0.45, 0.35, 0.24), "sand": Color(0.78, 0.66, 0.44),
@@ -240,6 +245,19 @@ func _build_road_mesh() -> void:
 	shape.shape = concave
 	static_body.add_child(shape)
 	root.add_child(static_body)
+
+func _generate_road_noise() -> ImageTexture:
+	var img := Image.create(64, 256, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	for y in 256:
+		for x in 64:
+			var v := rng.randf_range(0.82, 1.0)
+			var crack := 1.0
+			if rng.randf() > 0.96:
+				crack = 0.75
+			img.set_pixel(x, y, Color(crack * v, crack * v, crack * v * 1.02, 1.0))
+	return ImageTexture.create_from_image(img)
 
 func _curvature_at(i: int) -> float:
 	var a := tangents[MathX.wrap_index(i - 2, samples.size())]
