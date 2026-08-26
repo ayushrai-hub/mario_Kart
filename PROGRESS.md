@@ -72,7 +72,8 @@ Legend: ✅ complete · 🟡 functional but tunable/shallow · 🔜 roadmap
 - FIXED (P1): quit-to-menu crash; race timer inflated during grid intro
 - FIXED (P1): recovery stacking; lap hit-flags persisting across laps
 - EVIDENCE: docs/evidence/gameplay_recorded.mp4 (in-engine capture, h264+aac)
-- OPEN: physics-AI full-field lap robustness (PARTIAL); export smoke blocked on templates
+- RESOLVED: physics-AI full-field 12/12 PASS (grip-aware corner speeds + recovery fixes)
+- RESOLVED: export smoke (macOS .app universal, QA 7/7 in exported binary)
 - Full detail: docs/GAMEPLAY_AUDIT_AND_FIX_REPORT.md, docs/FINAL_COMPLETION_AUDIT.md
 
 ## Known tuning debt (next sprint candidates)

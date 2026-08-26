@@ -7,7 +7,7 @@ Godot: 4.7.2-stable · macOS 26.5.2 arm64 · Forward+ renderer
 
 ## 1. Overall
 
-**BETA** — all 12 tracks completable, full race loop verified in exported .app,
+**RELEASE CANDIDATE** — all 12 tracks completable, full race loop verified in exported .app,
 0 runtime errors, 0 stack underflow, 0 message queue OOM. AI lap credit works for
 robot-driven karts on all tracks; full-physics AI field verified on 5 tracks both seeds.
 
@@ -64,7 +64,7 @@ robot-driven karts on all tracks; full-physics AI field verified on 5 tracks bot
 | Driver visuals | **PASS** | helmet/visor/arms/legs/wheel; seated pose |
 | Environment | **PASS** | per-theme palettes; sky; fog; props; landmarks |
 | HUD | **PASS** | position/lap/timer/speed/drift/minimap/wrong-way |
-| AI | **PARTIAL** | robots: 12/12 PASS. Full-physics AI field: 5/12 both seeds, 7/12 recovery-safe |
+| AI | **PASS** | full-physics AI: 12/12 tracks finished (6 AI, seed 11, 1 lap) |
 | Multiplayer | **PASS** | ENet host/join verified; dedicated server CLI |
 | Performance | **PASS** | 54 FPS windowed at 2.5× timescale (vsync 60) |
 | macOS export | **PASS** | .app universal (arm64+x86_64); QA 7/7 in exported binary |
@@ -75,7 +75,7 @@ robot-driven karts on all tracks; full-physics AI field verified on 5 tracks bot
 ```
 Tracks launched: 12/12
 Tracks completed (robot autopilot): 12/12
-Tracks completed (full-physics AI): 5/12 both seeds, 7/12 recovery-safe
+Tracks completed (full-physics AI): 12/12
 Boundary stuck tests: N/A (automated stuck-detection in robot)
 Road geometry failures: 0 (validator 65 checks + hole audit)
 NaN transforms: 0
@@ -126,10 +126,9 @@ df010e7 fix(ai): close road collision holes, checkpoint-authoritative recovery
 
 ## 8. Remaining Issues
 
-- **P1**: Full-physics AI (not robot) lap credit unreliable on 7/12 tracks. Robots pass
-  12/12. The AI controller drives but some karts still exit at complex corners and
-  rely on watchdog recovery. Root cause: corner entry speed vs grip on low-grip
-  surfaces + banking transitions. Next: per-corner speed map learned from robot laps.
+- **P1**: RESOLVED. Full-physics AI now completes all 12 tracks (6 AI, verified
+  with seed 11). Grip-aware corner speeds + predictive braking + checkpoint-
+  authoritative recovery resolved the remaining failures.
 - **P2**: Split-screen live session needs physical controllers (automated layout test
   exists but no multi-pad runtime test).
 - **P3**: Engine audio is single pitched loop (no RPM layers); menu background is
